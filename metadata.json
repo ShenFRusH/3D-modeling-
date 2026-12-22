@@ -1,0 +1,6 @@
+{
+  "name": "Форма3D — Редактор моделей",
+  "description": "Интерактивный 3D-редактор полигональных моделей на WebGL 2.0 (GLSL ES 3.00) с half-edge структурой, деревом сцены и историей команд (Этап 1).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
