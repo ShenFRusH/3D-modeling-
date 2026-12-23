@@ -1,0 +1,9 @@
+{
+  "appId": "com.forma3d.editor",
+  "appName": "Форма3D",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#141518"
+  }
+}
