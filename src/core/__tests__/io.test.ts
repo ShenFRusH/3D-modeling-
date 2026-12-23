@@ -185,4 +185,45 @@ test('parseUpdateResponse handles GitHub release and generic manifests', () => {
 
   const invalid = parseUpdateResponse({}, '0.1.3');
   assert.equal(invalid.state, 'error');
+
+  const fromArray = parseUpdateResponse(
+    [
+      {
+        tag_name: 'v0.1.99-draft',
+        draft: true,
+        html_url: 'https://example.com/draft',
+      },
+      {
+        tag_name: 'nightly',
+        prerelease: true,
+        html_url: 'https://example.com/nightly',
+      },
+      {
+        tag_name: 'v0.1.9-nightly.20261223-090804',
+        prerelease: true,
+        html_url: 'https://example.com/rel-9',
+        assets: [
+          {
+            name: 'forma3d-debug.apk',
+            browser_download_url: 'https://example.com/forma3d-debug.apk',
+          },
+        ],
+      },
+      {
+        tag_name: 'v0.1.7-nightly.20261222-010000',
+        prerelease: true,
+        html_url: 'https://example.com/rel-7',
+      },
+    ],
+    '0.1.8',
+    '2026-12-23T09:00:00Z',
+  );
+  assert.equal(fromArray.state, 'available');
+  if (fromArray.state === 'available') {
+    assert.equal(fromArray.latestVersion, '0.1.9-nightly.20261223-090804');
+    assert.equal(fromArray.url, 'https://example.com/forma3d-debug.apk');
+  }
+
+  const emptyArray = parseUpdateResponse([], '0.1.9');
+  assert.equal(emptyArray.state, 'up-to-date');
 });

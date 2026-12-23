@@ -15,6 +15,10 @@ import {
 import { cloneMaterial, type Material } from '../scene/material';
 import type { SceneGraph } from '../scene/sceneGraph';
 import type { SceneObject } from '../scene/sceneObject';
+import {
+  mirrorObjectTreeInPlace,
+  type MirrorAxis,
+} from '../tools/copyOperations';
 import type { SceneCommand } from './command';
 
 /**
@@ -409,6 +413,120 @@ export class UngroupCommand implements SceneCommand {
       if (!child) continue;
       child.transform.setPosition(rec.prevLocalPos.x, rec.prevLocalPos.y, rec.prevLocalPos.z);
       this.scene.addObject(child, this.groupId);
+    }
+    this.scene.updateWorldMatrices();
+    this.scene.markModified();
+  }
+}
+
+interface NodeMirrorSnapshot {
+  objectId: EntityId;
+  position: Vec3;
+  rotation: Vec3;
+  scale: Vec3;
+  geometryModified: boolean;
+  meshSnapshot: MeshSnapshot | null;
+}
+
+export class AddObjectsBatchCommand implements SceneCommand {
+  public readonly label: string;
+  private readonly scene: SceneGraph;
+  private readonly objects: SceneObject[];
+  private readonly parentId: EntityId | null;
+
+  constructor(
+    scene: SceneGraph,
+    objects: SceneObject[],
+    parentId: EntityId | null = null,
+    label?: string,
+  ) {
+    this.scene = scene;
+    this.objects = objects;
+    this.parentId = parentId;
+    this.label = label ?? `Добавить копии (${objects.length})`;
+  }
+
+  public execute(): void {
+    for (const obj of this.objects) {
+      this.scene.addObject(obj, this.parentId);
+    }
+    this.scene.updateWorldMatrices();
+    this.scene.markModified();
+  }
+
+  public undo(): void {
+    for (let i = this.objects.length - 1; i >= 0; i--) {
+      this.scene.removeObject(this.objects[i].id);
+    }
+    this.scene.updateWorldMatrices();
+    this.scene.markModified();
+  }
+}
+
+export class MirrorObjectInPlaceCommand implements SceneCommand {
+  public readonly label: string;
+  private readonly scene: SceneGraph;
+  private readonly objectId: EntityId;
+  private readonly axis: MirrorAxis;
+  private readonly planeCoord: number;
+  private beforeSnapshots: NodeMirrorSnapshot[] | null = null;
+
+  constructor(
+    scene: SceneGraph,
+    objectId: EntityId,
+    axis: MirrorAxis,
+    planeCoord: number,
+  ) {
+    this.scene = scene;
+    this.objectId = objectId;
+    this.axis = axis;
+    this.planeCoord = planeCoord;
+    const obj = scene.getObject(objectId);
+    this.label = obj
+      ? `Зеркало (${axis.toUpperCase()}): ${obj.name}`
+      : `Зеркало (${axis.toUpperCase()})`;
+  }
+
+  private captureTree(node: SceneObject, out: NodeMirrorSnapshot[]): void {
+    out.push({
+      objectId: node.id,
+      position: { ...node.transform.position },
+      rotation: { ...node.transform.rotation },
+      scale: { ...node.transform.scale },
+      geometryModified: node.geometryModified,
+      meshSnapshot: node.mesh ? node.mesh.captureSnapshot() : null,
+    });
+    for (const child of node.children) {
+      this.captureTree(child, out);
+    }
+  }
+
+  public execute(): void {
+    const obj = this.scene.getObject(this.objectId);
+    if (!obj) return;
+    if (!this.beforeSnapshots) {
+      const snaps: NodeMirrorSnapshot[] = [];
+      this.captureTree(obj, snaps);
+      this.beforeSnapshots = snaps;
+    }
+    mirrorObjectTreeInPlace(obj, this.axis, this.planeCoord, true);
+    this.scene.updateWorldMatrices();
+    this.scene.markModified();
+  }
+
+  public undo(): void {
+    if (!this.beforeSnapshots) return;
+    for (const snap of this.beforeSnapshots) {
+      const node = this.scene.getObject(snap.objectId);
+      if (!node) continue;
+      node.transform.setPosition(snap.position.x, snap.position.y, snap.position.z);
+      node.transform.setRotation(snap.rotation.x, snap.rotation.y, snap.rotation.z);
+      node.transform.setScale(snap.scale.x, snap.scale.y, snap.scale.z);
+      node.geometryModified = snap.geometryModified;
+      if (snap.meshSnapshot && node.mesh) {
+        node.mesh.restoreSnapshot(snap.meshSnapshot);
+        node.updateWorldMatrices(true);
+      }
     }
     this.scene.updateWorldMatrices();
     this.scene.markModified();

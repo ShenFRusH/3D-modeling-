@@ -3,11 +3,15 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  ClipboardPaste,
+  Copy,
   Eye,
   EyeOff,
+  FlipHorizontal2,
   Folder,
   FolderOpen,
   FolderPlus,
+  Grid3x3,
   Layers,
   PackageCheck,
   Trash2,
@@ -62,6 +66,9 @@ interface OutlinerPanelProps {
   ) => void;
   onUpdateObjectParams: (id: EntityId, nextParams: PrimitiveParams) => void;
   onUpdateObjectMaterial: (id: EntityId, patch: MaterialUpdatePatch) => void;
+  hasClipboard: boolean;
+  onPasteClipboard: () => void;
+  onOpenCopyDialog: (tab: 'copy' | 'mirror' | 'multiply') => void;
   onCloseObjectHoles: () => void;
 }
 
@@ -109,6 +116,9 @@ export function OutlinerPanel({
   onSetObjectTransformAxis,
   onUpdateObjectParams,
   onUpdateObjectMaterial,
+  hasClipboard,
+  onPasteClipboard,
+  onOpenCopyDialog,
   onCloseObjectHoles,
 }: OutlinerPanelProps) {
   const [collapsedGroups, setCollapsedGroups] = useState<Set<EntityId>>(() => new Set());
@@ -1070,6 +1080,54 @@ export function OutlinerPanel({
                   </div>
                 </div>
               )}
+
+              {/* Archicad Copy / Mirror / Multiply Actions */}
+              <div className="mb-2 space-y-1.5">
+                <div className="grid grid-cols-3 gap-1">
+                  <button
+                    type="button"
+                    data-testid="outliner-copy-btn"
+                    onClick={() => onOpenCopyDialog('copy')}
+                    title="Копировать, дублировать или сдвинуть копию"
+                    className="flex h-8 items-center justify-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-1 text-[10.5px] font-semibold text-[#d3d9e3] transition-colors hover:border-[#e07b39]/50 hover:bg-white/10 hover:text-white"
+                  >
+                    <Copy className="h-3 w-3 shrink-0 text-[#e07b39]" />
+                    <span className="truncate">Копия</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="outliner-mirror-btn"
+                    onClick={() => onOpenCopyDialog('mirror')}
+                    title="Зеркальное отражение или зеркальная копия (Ctrl+M)"
+                    className="flex h-8 items-center justify-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-1 text-[10.5px] font-semibold text-[#d3d9e3] transition-colors hover:border-[#e07b39]/50 hover:bg-white/10 hover:text-white"
+                  >
+                    <FlipHorizontal2 className="h-3 w-3 shrink-0 text-[#e07b39]" />
+                    <span className="truncate">Зеркало</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="outliner-multiply-btn"
+                    onClick={() => onOpenCopyDialog('multiply')}
+                    title="Тиражирование: ряд, круг, спираль, матрица (Ctrl+U)"
+                    className="flex h-8 items-center justify-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-1 text-[10.5px] font-semibold text-[#d3d9e3] transition-colors hover:border-[#e07b39]/50 hover:bg-white/10 hover:text-white"
+                  >
+                    <Grid3x3 className="h-3 w-3 shrink-0 text-[#e07b39]" />
+                    <span className="truncate">Тираж</span>
+                  </button>
+                </div>
+
+                {hasClipboard && (
+                  <button
+                    type="button"
+                    data-testid="outliner-paste-btn"
+                    onClick={onPasteClipboard}
+                    className="flex h-7 w-full items-center justify-center gap-1.5 rounded-lg border border-[#38bdf8]/35 bg-[#38bdf8]/10 px-2 text-[10.5px] font-medium text-[#e0f2fe] transition-colors hover:bg-[#38bdf8]/18"
+                  >
+                    <ClipboardPaste className="h-3 w-3 shrink-0 text-[#38bdf8]" />
+                    <span>Вставить из буфера</span>
+                  </button>
+                )}
+              </div>
 
               {/* Actions */}
               {selectedObj.isGroup ? (

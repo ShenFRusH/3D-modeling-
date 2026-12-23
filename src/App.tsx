@@ -7,8 +7,10 @@ import {
 } from './core/command/modelingCommands';
 import {
   AddObjectCommand,
+  AddObjectsBatchCommand,
   CreateGroupCommand,
   DeleteObjectCommand,
+  MirrorObjectInPlaceCommand,
   RenameObjectCommand,
   ToggleVisibilityCommand,
   UngroupCommand,
@@ -55,6 +57,18 @@ import {
   type SnapSettings,
   type SnapType,
 } from './core/tools/snapping';
+import {
+  buildMultipliedObjects,
+  cloneSceneObjectTree,
+  createClipboardSnapshot,
+  createMirroredObjectCopy,
+  instantiateClipboardSnapshot,
+  resolveMirrorPlaneCoord,
+  type CopyWithOffsetOptions,
+  type MirrorOptions,
+  type MultiplyOptions,
+} from './core/tools/copyOperations';
+import type { SceneObject } from './core/scene/sceneObject';
 import {
   computeObjectWorldCenterAndRadius,
   createDefaultSectionPlane,
@@ -119,6 +133,10 @@ import {
 import type { ExportFormat } from './io/sceneExporter';
 import type { RenderStats, ShadingMode } from './render/viewportRenderer';
 import { AppMenuDrawer, type SceneInfoSummary } from './ui/AppMenuDrawer';
+import {
+  CopyOperationsDialog,
+  type CopyDialogTab,
+} from './ui/CopyOperationsDialog';
 import { CreateGroupDialog } from './ui/CreateGroupDialog';
 import {
   CreatePrimitiveDialog,
@@ -309,6 +327,9 @@ export default function App() {
   const safeAreaProbeRef = useRef<HTMLDivElement | null>(null);
   const [hudLayout, setHudLayout] = useState<HudLayoutState>(() => loadHudLayout());
   const [hudEditMode, setHudEditMode] = useState(false);
+  const [copyDialogTab, setCopyDialogTab] = useState<CopyDialogTab | null>(null);
+  const clipboardSnapshotRef = useRef<SceneObject | null>(null);
+  const [clipboardName, setClipboardName] = useState<string | null>(null);
 
   const [primitivesOpen, setPrimitivesOpen] = useState(false);
   const [outlinerOpen, setOutlinerOpen] = useState(() =>
@@ -1414,13 +1435,213 @@ export default function App() {
 
   const handleDuplicateSelected = useCallback(() => {
     if (selection.selectedObjectId === null) return;
-    const copy = scene.duplicateObject(selection.selectedObjectId);
-    if (!copy) return;
+    const source = scene.getObject(selection.selectedObjectId);
+    if (!source) return;
+    const parentId = source.parent && source.parent.id !== 0 ? source.parent.id : null;
+    const copy = cloneSceneObjectTree(source, {
+      nameSuffix: '(копия)',
+      offset: { x: 1.2, y: 0, z: 0.6 },
+    });
     clearModelingUiState();
-    history.execute(new AddObjectCommand(scene, copy));
+    history.execute(new AddObjectCommand(scene, copy, parentId));
     syncFromScene(copy.id);
     showToast(`Продублировано: ${copy.name}`);
   }, [selection.selectedObjectId, scene, clearModelingUiState, history, syncFromScene, showToast]);
+
+  const handleCopyToClipboard = useCallback(() => {
+    if (selection.selectedObjectId === null) return;
+    const source = scene.getObject(selection.selectedObjectId);
+    if (!source) return;
+    clipboardSnapshotRef.current = createClipboardSnapshot(source);
+    setClipboardName(source.name);
+    showToast(`Скопировано: ${source.name}`);
+  }, [selection.selectedObjectId, scene, showToast]);
+
+  const handlePasteFromClipboard = useCallback(() => {
+    const snap = clipboardSnapshotRef.current;
+    if (!snap) return;
+    const pasted = instantiateClipboardSnapshot(snap, { x: 1.2, y: 0, z: 0.6 });
+    clearModelingUiState();
+    history.execute(new AddObjectCommand(scene, pasted));
+    syncFromScene(pasted.id);
+    showToast(`Вставлено: ${pasted.name}`);
+  }, [scene, clearModelingUiState, history, syncFromScene, showToast]);
+
+  const handleOpenCopyDialog = useCallback(
+    (tab: CopyDialogTab) => {
+      if (selection.selectedObjectId === null) {
+        showToast('Сначала выберите объект', 'error');
+        return;
+      }
+      setCopyDialogTab(tab);
+    },
+    [selection.selectedObjectId, showToast],
+  );
+
+  const handleApplyCopyOffset = useCallback(
+    (options: CopyWithOffsetOptions) => {
+      if (selection.selectedObjectId === null) return;
+      const source = scene.getObject(selection.selectedObjectId);
+      if (!source) return;
+      const parentId = source.parent && source.parent.id !== 0 ? source.parent.id : null;
+      const copies: SceneObject[] = [];
+      for (let i = 1; i <= options.count; i++) {
+        copies.push(
+          cloneSceneObjectTree(source, {
+            name: options.count === 1 ? `${source.name} (копия)` : `${source.name} #${i + 1}`,
+            offset: {
+              x: options.offsetX * i,
+              y: options.offsetY * i,
+              z: options.offsetZ * i,
+            },
+          }),
+        );
+      }
+      clearModelingUiState();
+      history.execute(
+        new AddObjectsBatchCommand(
+          scene,
+          copies,
+          parentId,
+          `Копирование со сдвигом (${copies.length})`,
+        ),
+      );
+      let focusId = copies[copies.length - 1]?.id ?? source.id;
+      if (options.groupResult && copies.length > 0) {
+        const grpCmd = new CreateGroupCommand(
+          scene,
+          `${source.name} (копии)`,
+          copies.map((c) => c.id),
+        );
+        history.execute(grpCmd);
+        focusId = grpCmd.groupId;
+      }
+      setCopyDialogTab(null);
+      syncFromScene(focusId);
+      showToast(`Создано копий: ${copies.length}`);
+    },
+    [selection.selectedObjectId, scene, clearModelingUiState, history, syncFromScene, showToast],
+  );
+
+  const handleApplyMirror = useCallback(
+    (options: MirrorOptions) => {
+      if (selection.selectedObjectId === null) return;
+      const source = scene.getObject(selection.selectedObjectId);
+      if (!source) return;
+      const parentId = source.parent && source.parent.id !== 0 ? source.parent.id : null;
+      const planeCoord = resolveMirrorPlaneCoord(source.transform.position, options);
+      clearModelingUiState();
+      if (options.mirrorCopy) {
+        const copy = createMirroredObjectCopy(source, options.axis, planeCoord);
+        history.execute(new AddObjectCommand(scene, copy, parentId));
+        setCopyDialogTab(null);
+        syncFromScene(copy.id);
+        showToast(`Создана зеркальная копия (${options.axis.toUpperCase()})`);
+      } else {
+        history.execute(
+          new MirrorObjectInPlaceCommand(scene, source.id, options.axis, planeCoord),
+        );
+        setCopyDialogTab(null);
+        syncFromScene(source.id, true);
+        showToast(`Отражено по оси ${options.axis.toUpperCase()}`);
+      }
+    },
+    [selection.selectedObjectId, scene, clearModelingUiState, history, syncFromScene, showToast],
+  );
+
+  const handleApplyMultiply = useCallback(
+    (options: MultiplyOptions) => {
+      if (selection.selectedObjectId === null) return;
+      const source = scene.getObject(selection.selectedObjectId);
+      if (!source) return;
+      const parentId = source.parent && source.parent.id !== 0 ? source.parent.id : null;
+      const copies = buildMultipliedObjects(source, options);
+      if (copies.length === 0) return;
+      clearModelingUiState();
+      history.execute(
+        new AddObjectsBatchCommand(
+          scene,
+          copies,
+          parentId,
+          `Тиражирование (${copies.length})`,
+        ),
+      );
+      let focusId = copies[copies.length - 1].id;
+      if (options.groupResult) {
+        const grpCmd = new CreateGroupCommand(
+          scene,
+          `${source.name} (массив)`,
+          [source.id, ...copies.map((c) => c.id)],
+        );
+        history.execute(grpCmd);
+        focusId = grpCmd.groupId;
+      }
+      setCopyDialogTab(null);
+      syncFromScene(focusId);
+      showToast(`Тиражировано: +${copies.length} об.`);
+    },
+    [selection.selectedObjectId, scene, clearModelingUiState, history, syncFromScene, showToast],
+  );
+
+  // Archicad-style desktop keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const key = e.key.toLowerCase();
+      if (key === 'c' && !e.shiftKey && !e.altKey) {
+        if (selection.selectedObjectId !== null) {
+          e.preventDefault();
+          handleCopyToClipboard();
+        }
+      } else if (key === 'v' && !e.shiftKey && !e.altKey) {
+        if (clipboardSnapshotRef.current) {
+          e.preventDefault();
+          handlePasteFromClipboard();
+        }
+      } else if (key === 'd' && !e.shiftKey && !e.altKey) {
+        if (selection.selectedObjectId !== null) {
+          e.preventDefault();
+          handleDuplicateSelected();
+        }
+      } else if (key === 'm' && !e.shiftKey && !e.altKey) {
+        if (selection.selectedObjectId !== null) {
+          e.preventDefault();
+          setCopyDialogTab('mirror');
+        }
+      } else if (key === 'u' && !e.shiftKey && !e.altKey) {
+        if (selection.selectedObjectId !== null) {
+          e.preventDefault();
+          setCopyDialogTab('multiply');
+        }
+      } else if (key === 'z' && !e.altKey) {
+        e.preventDefault();
+        if (e.shiftKey) {
+          handleRedo();
+        } else {
+          handleUndo();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    selection.selectedObjectId,
+    handleCopyToClipboard,
+    handlePasteFromClipboard,
+    handleDuplicateSelected,
+    handleUndo,
+    handleRedo,
+  ]);
 
   const handleShowAllObjects = useCallback(() => {
     const hidden = scene.getAllObjects().filter((o) => !o.visible);
@@ -1837,6 +2058,9 @@ export default function App() {
           onSetObjectTransformAxis={handleSetObjectTransformAxis}
           onUpdateObjectParams={handleUpdateObjectParams}
           onUpdateObjectMaterial={handleUpdateObjectMaterial}
+          hasClipboard={clipboardName !== null}
+          onPasteClipboard={handlePasteFromClipboard}
+          onOpenCopyDialog={handleOpenCopyDialog}
           onCloseObjectHoles={() => handleRunModelingOperation('close')}
         />
       </HudEditableBlock>
@@ -1947,6 +2171,32 @@ export default function App() {
         />
       )}
 
+      {copyDialogTab !== null && selectedObj && (
+        <CopyOperationsDialog
+          initialTab={copyDialogTab}
+          sourceName={selectedObj.name}
+          sourcePosition={selectedObj.transform.position}
+          hasClipboard={clipboardName !== null}
+          clipboardName={clipboardName}
+          onCancel={() => setCopyDialogTab(null)}
+          onQuickDuplicate={() => {
+            handleDuplicateSelected();
+            setCopyDialogTab(null);
+          }}
+          onCopyToClipboard={() => {
+            handleCopyToClipboard();
+            setCopyDialogTab(null);
+          }}
+          onPasteFromClipboard={() => {
+            handlePasteFromClipboard();
+            setCopyDialogTab(null);
+          }}
+          onApplyCopyOffset={handleApplyCopyOffset}
+          onApplyMirror={handleApplyMirror}
+          onApplyMultiply={handleApplyMultiply}
+        />
+      )}
+
       {viewsOpen && !hudEditMode && (
         <ViewsSectionPanel
           activeView={activeView}
@@ -2033,7 +2283,12 @@ export default function App() {
         onRestoreAutosave={handleRestoreAutosave}
         onImportFile={handleImportFile}
         onExportFormat={handleExportFormat}
+        hasClipboard={clipboardName !== null}
+        clipboardName={clipboardName}
+        onCopySelected={handleCopyToClipboard}
+        onPasteClipboard={handlePasteFromClipboard}
         onDuplicateSelected={handleDuplicateSelected}
+        onOpenCopyDialog={handleOpenCopyDialog}
         onDeleteSelected={() => {
           if (selection.selectedObjectId !== null) {
             handleDeleteObject(selection.selectedObjectId);

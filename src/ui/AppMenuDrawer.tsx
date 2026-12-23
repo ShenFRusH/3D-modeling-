@@ -4,6 +4,8 @@ import {
   ArrowLeft,
   CheckCircle2,
   ChevronRight,
+  ClipboardCopy,
+  ClipboardPaste,
   Clock,
   Copy,
   Crosshair,
@@ -13,7 +15,9 @@ import {
   FileDown,
   FilePlus2,
   FileUp,
+  FlipHorizontal2,
   FolderOpen,
+  Grid3x3,
   HelpCircle,
   History,
   Info,
@@ -82,7 +86,12 @@ interface AppMenuDrawerProps {
   onRestoreAutosave: () => void;
   onImportFile: () => void;
   onExportFormat: (format: ExportFormat | 'f3d') => void;
+  hasClipboard: boolean;
+  clipboardName: string | null;
+  onCopySelected: () => void;
+  onPasteClipboard: () => void;
   onDuplicateSelected: () => void;
+  onOpenCopyDialog: (tab: 'copy' | 'mirror' | 'multiply') => void;
   onDeleteSelected: () => void;
   onFocusSelected: () => void;
   onShowAllObjects: () => void;
@@ -200,7 +209,12 @@ export function AppMenuDrawer({
   onRestoreAutosave,
   onImportFile,
   onExportFormat,
+  hasClipboard,
+  clipboardName,
+  onCopySelected,
+  onPasteClipboard,
   onDuplicateSelected,
+  onOpenCopyDialog,
   onDeleteSelected,
   onFocusSelected,
   onShowAllObjects,
@@ -382,13 +396,64 @@ export function AppMenuDrawer({
 
               <SectionHeading>Сцена и правка</SectionHeading>
               <MenuRow
+                testId="menu-copy-btn"
+                icon={<ClipboardCopy className="h-4 w-4" />}
+                label="Копировать в буфер"
+                hint={selectedObjectName ?? undefined}
+                badge="Ctrl+C"
+                disabled={!hasSelectedObject}
+                onClick={() => {
+                  onCopySelected();
+                  onClose();
+                }}
+              />
+              <MenuRow
+                testId="menu-paste-btn"
+                icon={<ClipboardPaste className="h-4 w-4" />}
+                label="Вставить из буфера"
+                hint={clipboardName ?? undefined}
+                badge="Ctrl+V"
+                disabled={!hasClipboard}
+                onClick={() => {
+                  onPasteClipboard();
+                  onClose();
+                }}
+              />
+              <MenuRow
                 testId="menu-duplicate-btn"
                 icon={<Copy className="h-4 w-4" />}
                 label="Дублировать объект"
                 hint={selectedObjectName ?? undefined}
+                badge="Ctrl+D"
                 disabled={!hasSelectedObject}
                 onClick={() => {
                   onDuplicateSelected();
+                  onClose();
+                }}
+              />
+              <MenuRow
+                testId="menu-mirror-btn"
+                icon={<FlipHorizontal2 className="h-4 w-4" />}
+                label="Зеркало…"
+                hint="Отражение или зеркальная копия"
+                badge="Ctrl+M"
+                disabled={!hasSelectedObject}
+                showChevron
+                onClick={() => {
+                  onOpenCopyDialog('mirror');
+                  onClose();
+                }}
+              />
+              <MenuRow
+                testId="menu-multiply-btn"
+                icon={<Grid3x3 className="h-4 w-4" />}
+                label="Тиражировать (массив)…"
+                hint="Ряд, круг, спираль, матрица"
+                badge="Ctrl+U"
+                disabled={!hasSelectedObject}
+                showChevron
+                onClick={() => {
+                  onOpenCopyDialog('multiply');
                   onClose();
                 }}
               />
@@ -769,6 +834,9 @@ export function AppMenuDrawer({
                 ['Свайп 2 пальцами влево/вправо', 'Смена вида в «Сверху», «Спереди», «Справа»'],
                 ['Удержание кнопки сетки', 'Настройка шага сетки пола'],
                 ['Кнопка «+» слева', 'Добавление примитивов в сцену'],
+                ['Ctrl+C / Ctrl+V / Ctrl+D', 'Копировать, вставить и дублировать объект'],
+                ['Ctrl+M / Ctrl+U', 'Зеркальное отражение и тиражирование (как в Archicad)'],
+                ['Ctrl+Z / Ctrl+Shift+Z', 'Отмена и повтор последнего действия'],
               ].map(([title, desc]) => (
                 <div
                   key={title}
