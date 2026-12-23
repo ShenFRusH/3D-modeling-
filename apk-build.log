@@ -1,52 +1,52 @@
 === Forma3D Fast Debug APK Build ===
-Started: 2026-12-23T09:07:13Z
+Started: 2026-12-23T09:49:31Z
 Branch: main
-Commit: f440ca6a1bf196ab34854d72b724d0d20b6a1ef9
+Commit: d8b624544baf55881204833689ee23a0c2aefffe
 Node: v22.24.0
 NPM: 10.9.9
 Java: openjdk version "21.0.13.1" 2026-11-17 LTS
 ANDROID_HOME: /usr/local/lib/android/sdk
 ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-App version: 0.1.9 (versionCode=9)
+App version: 0.1.10 (versionCode=10)
 
-=== STEP: Install JS dependencies (2026-12-23T09:07:14Z) ===
+=== STEP: Install JS dependencies (2026-12-23T09:49:33Z) ===
 npm warn deprecated node-domexception@1.0.0: Use your platform's native DOMException instead
 
-added 176 packages in 8s
+added 176 packages in 11s
 
-=== STEP: Build web bundle (vite build, no checks/tests) (2026-12-23T09:07:22Z) ===
+=== STEP: Build web bundle (vite build, no checks/tests) (2026-12-23T09:49:44Z) ===
 [33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
   - `__dirname` (vite.config.ts:22:40). Use `import.meta.dirname` instead
 Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.[39m
 [36mvite v8.4.5 [32mbuilding client environment for production...[36m[39m
 transforming...
-✓ 1715 modules transformed.
+✓ 1717 modules transformed.
 rendering chunks...
 computing gzip size...
 dist/index.html                   1.70 kB │ gzip:   0.85 kB
-dist/assets/index-DRstADrp.css   42.55 kB │ gzip:   8.38 kB
-dist/assets/index-b190Cw6-.js   559.35 kB │ gzip: 159.33 kB
+dist/assets/index-Cbwah-wA.css   43.01 kB │ gzip:   8.43 kB
+dist/assets/index-CwX1L90R.js   597.77 kB │ gzip: 167.35 kB
 
 [33m[plugin builtin:vite-reporter] 
 (!) Some chunks are larger than 500 kB after minification. Consider:
 - Using dynamic import() to code-split the application
 - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
 - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
-[32m✓ built in 300ms[39m
+[32m✓ built in 355ms[39m
 
-=== STEP: Install Capacitor 7 (no-save) (2026-12-23T09:07:23Z) ===
+=== STEP: Install Capacitor 7 (no-save) (2026-12-23T09:49:45Z) ===
 
 added 107 packages in 2s
 
-=== STEP: Generate Android project (cap add android) (2026-12-23T09:07:25Z) ===
-✔ Adding native android project in android in 25.74ms
-✔ add in 26.01ms
-✔ Copying web assets from dist to android/app/src/main/assets/public in 2.65ms
-✔ Creating capacitor.config.json in android/app/src/main/assets in 287.92μs
-✔ copy android in 11.77ms
-✔ Updating Android plugins in 1.68ms
-✔ update android in 13.37ms
-✔ Syncing Gradle in 126.57μs
+=== STEP: Generate Android project (cap add android) (2026-12-23T09:49:47Z) ===
+✔ Adding native android project in android in 29.92ms
+✔ add in 30.28ms
+✔ Copying web assets from dist to android/app/src/main/assets/public in 3.40ms
+✔ Creating capacitor.config.json in android/app/src/main/assets in 336.75μs
+✔ copy android in 14.02ms
+✔ Updating Android plugins in 1.91ms
+✔ update android in 15.67ms
+✔ Syncing Gradle in 158.13μs
 [success] android platform added!
 Follow the Developer Workflow guide to get building:
 https://capacitorjs.com/docs/basics/workflow
@@ -947,7 +947,7 @@ ANY PRE-RELEASE MATERIALS ARE NON-QUALIFIED AND, AS SUCH, ARE PROVIDED “AS IS�
 Accept? (y/N): All SDK package licenses accepted
 
 
-=== STEP: Assemble Debug APK (Gradle, no test/lint) (2026-12-23T09:07:34Z) ===
+=== STEP: Assemble Debug APK (Gradle, no test/lint) (2026-12-23T09:49:58Z) ===
 
 Welcome to Gradle 8.11.1!
 
@@ -974,10 +974,10 @@ WARNING: Using flatDir should be avoided because it doesn't support any meta-dat
 > Task :capacitor-android:preDebugBuild UP-TO-DATE
 > Task :capacitor-cordova-android-plugins:preBuild UP-TO-DATE
 > Task :capacitor-cordova-android-plugins:preDebugBuild UP-TO-DATE
-> Task :app:javaPreCompileDebug
-> Task :capacitor-android:writeDebugAarMetadata
 > Task :capacitor-cordova-android-plugins:writeDebugAarMetadata
+> Task :capacitor-android:writeDebugAarMetadata
 > Task :app:generateDebugResValues
+> Task :app:javaPreCompileDebug
 > Task :capacitor-android:generateDebugResValues
 > Task :capacitor-android:generateDebugResources
 > Task :app:checkDebugAarMetadata
@@ -993,21 +993,21 @@ WARNING: Using flatDir should be avoided because it doesn't support any meta-dat
 > Task :capacitor-android:extractDeepLinksDebug
 > Task :capacitor-cordova-android-plugins:extractDeepLinksDebug
 > Task :app:mergeDebugResources
-> Task :app:parseDebugLocalResources
-> Task :capacitor-android:processDebugManifest
 > Task :capacitor-cordova-android-plugins:processDebugManifest
+> Task :capacitor-android:processDebugManifest
+> Task :app:parseDebugLocalResources
 > Task :capacitor-android:compileDebugLibraryResources
 > Task :app:processDebugMainManifest
 > Task :app:processDebugManifest
-> Task :capacitor-android:parseDebugLocalResources
-> Task :capacitor-cordova-android-plugins:compileDebugLibraryResources
 > Task :app:processDebugManifestForPackage
+> Task :capacitor-cordova-android-plugins:compileDebugLibraryResources
+> Task :capacitor-android:parseDebugLocalResources
 > Task :capacitor-android:javaPreCompileDebug
 > Task :capacitor-cordova-android-plugins:parseDebugLocalResources
 > Task :capacitor-cordova-android-plugins:javaPreCompileDebug
 > Task :app:mergeDebugShaders
-> Task :capacitor-android:generateDebugRFile
 > Task :capacitor-cordova-android-plugins:generateDebugRFile
+> Task :capacitor-android:generateDebugRFile
 > Task :app:compileDebugShaders NO-SOURCE
 > Task :app:processDebugResources
 
@@ -1030,8 +1030,8 @@ Note: Recompile with -Xlint:unchecked for details.
 > Task :capacitor-cordova-android-plugins:packageDebugAssets
 > Task :app:mergeDebugAssets
 > Task :capacitor-android:bundleLibRuntimeToJarDebug
-> Task :app:compressDebugAssets
 > Task :capacitor-cordova-android-plugins:bundleLibRuntimeToJarDebug
+> Task :app:compressDebugAssets
 > Task :app:desugarDebugFileDependencies
 > Task :app:dexBuilderDebug
 > Task :app:processDebugJavaRes NO-SOURCE
@@ -1059,14 +1059,14 @@ Note: Recompile with -Xlint:unchecked for details.
 > Task :capacitor-android:mergeDebugGeneratedProguardFiles
 > Task :capacitor-android:mergeDebugConsumerProguardFiles
 > Task :capacitor-android:prepareDebugArtProfile
-> Task :app:mergeDebugGlobalSynthetics
-> Task :capacitor-android:prepareLintJarForPublish
 > Task :capacitor-android:mergeDebugJavaResource
-> Task :capacitor-cordova-android-plugins:stripDebugDebugSymbols NO-SOURCE
+> Task :capacitor-android:prepareLintJarForPublish
 > Task :capacitor-android:syncDebugLibJars
-> Task :app:mergeLibDexDebug
+> Task :app:mergeDebugGlobalSynthetics
 > Task :capacitor-android:bundleDebugAar
 > Task :capacitor-android:assembleDebug
+> Task :capacitor-cordova-android-plugins:stripDebugDebugSymbols NO-SOURCE
+> Task :app:mergeLibDexDebug
 > Task :capacitor-cordova-android-plugins:copyDebugJniLibsProjectAndLocalJars
 > Task :capacitor-cordova-android-plugins:extractDebugAnnotations
 > Task :capacitor-cordova-android-plugins:extractDeepLinksForAarDebug
@@ -1084,15 +1084,15 @@ Note: Recompile with -Xlint:unchecked for details.
 > Task :app:assembleDebug
 [Incubating] Problems report is available at: file:///home/runner/work/3D-modeling-/3D-modeling-/android/build/reports/problems/problems-report.html
 
-BUILD SUCCESSFUL in 23s
+BUILD SUCCESSFUL in 29s
 85 actionable tasks: 85 executed
 
 === APK Signature Info ===
 V2 Signer: certificate DN: C=US, O=Android, CN=Android Debug
-V2 Signer: certificate SHA-256 digest: 9644bf0262d243098bcbf73dec2ca2c86241fa635cebb23fcd6df88c363df399
-V2 Signer: certificate SHA-1 digest: 8c4fad2f7d90ffcd527d7c2e9933bd3fdb6ea36f
-V2 Signer: certificate MD5 digest: 5f264ec5877011c9f792ea1e2405c8d4
+V2 Signer: certificate SHA-256 digest: 4644cf45c23ed0f46e02d6e9b4365b180e4c8ea8a96956d22ac5954c7e71856a
+V2 Signer: certificate SHA-1 digest: fa55f02f3f7952101e056611d13659feb93c853f
+V2 Signer: certificate MD5 digest: 3c6b6fb9f797db8cb1109391774e2ef4
 
 APK: /home/runner/work/3D-modeling-/3D-modeling-/dist-apk/forma3d-debug.apk (4.7M)
 Signing mode: default-debug-keystore
-=== RESULT: SUCCESS | 2026-12-23T09:07:59Z ===
+=== RESULT: SUCCESS | 2026-12-23T09:50:28Z ===
