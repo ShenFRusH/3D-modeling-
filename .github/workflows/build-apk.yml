@@ -130,7 +130,7 @@ jobs:
             # Continuous nightly / push prerelease tag
             DATE_STAMP="$(date -u +%Y%m%d-%H%M%S)"
             TAG="v0.1.${{ github.run_number }}-nightly.${DATE_STAMP}"
-          }
+          fi
           TITLE="Форма3D Pre-release ${TAG}"
           echo "tag=${TAG}" >> $GITHUB_OUTPUT
           echo "title=${TITLE}" >> $GITHUB_OUTPUT
