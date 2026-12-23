@@ -252,8 +252,8 @@ export function ModeToolBar({
 
   const activeSnapTypeCount = Object.values(snapSettings.types).filter(Boolean).length;
   const snapPopoverBottomClass = showModelingBar
-    ? 'bottom-[206px] max-h-[calc(100vh-270px)] md:bottom-[120px] md:max-h-[calc(100vh-184px)]'
-    : 'bottom-[114px] max-h-[calc(100vh-178px)] md:bottom-[68px] md:max-h-[calc(100vh-132px)]';
+    ? 'bottom-[250px] max-h-[calc(100vh-310px)] md:bottom-[150px] md:max-h-[calc(100vh-200px)]'
+    : 'bottom-[170px] max-h-[calc(100vh-230px)] md:bottom-[100px] md:max-h-[calc(100vh-150px)]';
 
   return (
     <>
@@ -401,7 +401,7 @@ export function ModeToolBar({
 
       <nav
         aria-label="Режимы выбора и трансформации"
-        className="pointer-events-none fixed inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 flex flex-col items-center gap-1.5 px-2 md:bottom-[max(1.25rem,env(safe-area-inset-bottom))] md:flex-row md:justify-center md:gap-2"
+        className="pointer-events-none fixed inset-x-0 bottom-[max(3.75rem,env(safe-area-inset-bottom))] z-20 flex flex-col items-center gap-1.5 px-2 md:bottom-[max(2rem,env(safe-area-inset-bottom))] md:flex-row md:justify-center md:gap-2"
       >
         {/* Selection Mode Segmented Bar */}
         <div

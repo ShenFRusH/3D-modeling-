@@ -697,12 +697,12 @@ export function AppMenuDrawer({
               <div className="rounded-xl border border-white/8 bg-white/[0.02] p-3 text-[11px] text-[#8d96a6]">
                 <p className="font-semibold text-[#cfd5e0]">Подключенный репозиторий</p>
                 <a
-                  href="https://github.com/lsergey98/3D-redactor"
+                  href="https://github.com/shenfrush/3D-redactor"
                   target="_blank"
                   rel="noreferrer"
                   className="mt-1 inline-flex items-center gap-1.5 font-medium text-[#38bdf8] hover:underline"
                 >
-                  <span>lsergey98/3D-redactor</span>
+                  <span>shenfrush/3D-redactor</span>
                   <ExternalLink className="h-3 w-3" />
                 </a>
               </div>

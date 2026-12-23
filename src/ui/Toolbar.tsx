@@ -126,7 +126,7 @@ export function Toolbar({
 
   return (
     <>
-      <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-center justify-between gap-1.5 px-2.5 pb-1 pt-[max(0.6rem,env(safe-area-inset-top))] sm:gap-2 sm:px-4 sm:pt-[max(0.75rem,env(safe-area-inset-top))]">
+      <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-center justify-between gap-1.5 px-2.5 pb-1.5 pt-[max(1.8rem,env(safe-area-inset-top))] sm:gap-2 sm:px-4 sm:pt-[max(1rem,env(safe-area-inset-top))]">
         {/* Zone 1: Menu + Brand + Undo/Redo */}
         <div className="pointer-events-auto flex items-center gap-0.5 rounded-xl border border-white/10 bg-[#1b1d22]/95 p-1 shadow-lg sm:gap-1 sm:px-1.5 sm:py-1">
           <button

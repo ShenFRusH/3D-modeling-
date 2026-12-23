@@ -20,7 +20,7 @@ function readEnvString(key: string): string {
 }
 
 export const APP_VERSION: string = readEnvString('VITE_APP_VERSION') || '0.1.0';
-export const UPDATE_CHECK_URL: string = readEnvString('VITE_UPDATE_CHECK_URL');
+export const UPDATE_CHECK_URL: string = readEnvString('VITE_UPDATE_CHECK_URL') || 'https://api.github.com/repos/shenfrush/3D-redactor/releases/latest';
 
 /**
  * Compares two semver-like strings (e.g. "v0.1.2" vs "0.1.10").
