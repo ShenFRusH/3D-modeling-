@@ -1,4 +1,9 @@
 import type { TransformSpace } from '../core/tools/gizmoMath';
+import {
+  createDefaultHudLayoutState,
+  mergeStoredHudLayout,
+  type HudLayoutState,
+} from '../core/ui/hudLayout';
 
 /**
  * Browser/WebView file download, upload, autosave draft, recent projects,
@@ -9,6 +14,7 @@ import type { TransformSpace } from '../core/tools/gizmoMath';
 const AUTOSAVE_KEY = 'forma3d.autosave.v1';
 const RECENTS_KEY = 'forma3d.recents.v1';
 const PREFS_KEY = 'forma3d.prefs.v1';
+const HUD_LAYOUT_KEY = 'forma3d.hudLayout.v1';
 const MAX_RECENTS = 5;
 
 export interface RecentProjectEntry {
@@ -143,6 +149,25 @@ export function loadAppPrefs(): StoredAppPrefs {
 export function saveAppPrefs(prefs: StoredAppPrefs): void {
   try {
     window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function loadHudLayout(): HudLayoutState {
+  try {
+    const raw = window.localStorage.getItem(HUD_LAYOUT_KEY);
+    if (!raw) return createDefaultHudLayoutState();
+    const parsed = JSON.parse(raw) as unknown;
+    return mergeStoredHudLayout(parsed);
+  } catch {
+    return createDefaultHudLayoutState();
+  }
+}
+
+export function saveHudLayout(layout: HudLayoutState): void {
+  try {
+    window.localStorage.setItem(HUD_LAYOUT_KEY, JSON.stringify(layout));
   } catch {
     // ignore storage errors
   }

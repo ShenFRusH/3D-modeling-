@@ -9,7 +9,7 @@ export function DebugOverlay({ stats }: DebugOverlayProps) {
     <div
       data-testid="debug-overlay"
       aria-label="Отладочная статистика рендера"
-      className="pointer-events-none fixed top-[116px] left-2.5 z-20 rounded-xl border border-white/10 bg-[#17191d]/95 px-3.5 py-2.5 shadow-lg md:top-auto md:bottom-4 md:left-4"
+      className="rounded-xl border border-white/10 bg-[#17191d]/95 px-3.5 py-2.5 shadow-lg"
     >
       <div className="font-mono-tabular grid grid-cols-2 gap-x-5 gap-y-1 text-xs">
         <span className="text-[#8e97a8]">FPS</span>

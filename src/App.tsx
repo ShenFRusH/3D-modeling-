@@ -91,15 +91,29 @@ import {
 } from './core/io/projectFormat';
 import { checkForAppUpdate, type UpdateCheckStatus } from './core/io/updateChecker';
 import {
+  getLayoutProfileKind,
+  resetHudBlockPlacement,
+  resetHudProfile,
+  setHudBlockVisible,
+  updateHudBlockPosition,
+  updateHudProfileOptions,
+  type HudBlockId,
+  type HudInsets,
+  type HudLayoutProfile,
+  type HudLayoutState,
+} from './core/ui/hudLayout';
+import {
   clearAutosaveDraft,
   downloadBinaryFile,
   downloadTextFile,
   loadAppPrefs,
   loadAutosaveDraft,
+  loadHudLayout,
   loadRecentProjects,
   pushRecentProject,
   saveAppPrefs,
   saveAutosaveDraft,
+  saveHudLayout,
   type RecentProjectEntry,
 } from './io/browserFiles';
 import type { ExportFormat } from './io/sceneExporter';
@@ -111,7 +125,13 @@ import {
   type CreatePrimitiveConfirmPayload,
 } from './ui/CreatePrimitiveDialog';
 import { DebugOverlay } from './ui/DebugOverlay';
-import { ModeToolBar } from './ui/ModeToolBar';
+import { HudEditableBlock, type HudViewportMetrics } from './ui/HudEditableBlock';
+import { HudLayoutOverlay } from './ui/HudLayoutOverlay';
+import {
+  SelectionModeBlock,
+  SnapMenuPopover,
+  TransformToolsBlock,
+} from './ui/ModeToolBar';
 import {
   ModelingToolbar,
   type ActiveModelingOpUi,
@@ -122,7 +142,12 @@ import {
   type SelectedTransformValues,
 } from './ui/OutlinerPanel';
 import { PrimitivesPanel } from './ui/PrimitivesPanel';
-import { Toolbar } from './ui/Toolbar';
+import {
+  GridStepPopover,
+  MenuUndoBlock,
+  ShadingModeBlock,
+  ViewportHelpersBlock,
+} from './ui/Toolbar';
 import { ViewportCanvas, type CameraCommand } from './ui/ViewportCanvas';
 import { ViewsSectionPanel } from './ui/ViewsSectionPanel';
 
@@ -271,6 +296,20 @@ export default function App() {
   const [isDesktop, setIsDesktop] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 && window.innerHeight >= 560 : true,
   );
+  const [viewportSize, setViewportSize] = useState(() => ({
+    width: typeof window !== 'undefined' ? window.innerWidth : 1440,
+    height: typeof window !== 'undefined' ? window.innerHeight : 900,
+  }));
+  const [safeInsets, setSafeInsets] = useState<HudInsets>({
+    top: 8,
+    bottom: 8,
+    left: 8,
+    right: 8,
+  });
+  const safeAreaProbeRef = useRef<HTMLDivElement | null>(null);
+  const [hudLayout, setHudLayout] = useState<HudLayoutState>(() => loadHudLayout());
+  const [hudEditMode, setHudEditMode] = useState(false);
+
   const [primitivesOpen, setPrimitivesOpen] = useState(false);
   const [outlinerOpen, setOutlinerOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 && window.innerHeight >= 560 : true,
@@ -360,8 +399,28 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const readInsets = (): HudInsets => {
+      const probe = safeAreaProbeRef.current;
+      if (!probe || typeof window === 'undefined') {
+        return { top: 8, bottom: 8, left: 8, right: 8 };
+      }
+      const cs = window.getComputedStyle(probe);
+      const parse = (raw: string) => {
+        const n = Number.parseFloat(raw);
+        return Number.isFinite(n) ? Math.max(0, n) : 0;
+      };
+      return {
+        top: Math.max(8, parse(cs.paddingTop)),
+        bottom: Math.max(8, parse(cs.paddingBottom)),
+        left: Math.max(8, parse(cs.paddingLeft)),
+        right: Math.max(8, parse(cs.paddingRight)),
+      };
+    };
+
     const handleResize = () => {
       const wide = window.innerWidth >= 1024 && window.innerHeight >= 560;
+      setViewportSize({ width: window.innerWidth, height: window.innerHeight });
+      setSafeInsets(readInsets());
       setIsDesktop((prev) => {
         if (prev !== wide) {
           setOutlinerOpen(wide);
@@ -369,9 +428,18 @@ export default function App() {
         return wide;
       });
     };
+    handleResize();
     window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', handleResize);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('orientationchange', handleResize);
+    };
   }, []);
+
+  useEffect(() => {
+    saveHudLayout(hudLayout);
+  }, [hudLayout]);
 
   const showToast = useCallback((text: string, tone: 'info' | 'error' = 'info') => {
     setToast({ text, tone });
@@ -1478,8 +1546,81 @@ export default function App() {
           : 0;
 
   const resolvedSpace = resolveTransformSpace(transformSpace, gizmoMode);
-  const showModelingBar =
-    selectedObj !== undefined && !selectedObj.isGroup && selection.mode !== 'object';
+  const hudProfileKind = getLayoutProfileKind(viewportSize.width);
+  const hudProfile = hudLayout[hudProfileKind];
+  const hudViewport: HudViewportMetrics = {
+    width: viewportSize.width,
+    height: viewportSize.height,
+    insets: {
+      top: safeInsets.top + hudProfile.extraTopOffset,
+      bottom: safeInsets.bottom + hudProfile.extraBottomOffset,
+      left: safeInsets.left,
+      right: safeInsets.right,
+    },
+  };
+
+  const handleHudMoveCommit = useCallback(
+    (blockId: HudBlockId, xNorm: number, yNorm: number) => {
+      setHudLayout((prev) =>
+        updateHudBlockPosition(prev, hudProfileKind, blockId, xNorm, yNorm),
+      );
+    },
+    [hudProfileKind],
+  );
+
+  const handleHudToggleBlockVisible = useCallback(
+    (blockId: HudBlockId, visible: boolean) => {
+      setHudLayout((prev) =>
+        setHudBlockVisible(prev, hudProfileKind, blockId, visible),
+      );
+    },
+    [hudProfileKind],
+  );
+
+  const handleHudRemoveBlock = useCallback(
+    (blockId: HudBlockId) => {
+      setHudLayout((prev) =>
+        setHudBlockVisible(prev, hudProfileKind, blockId, false),
+      );
+    },
+    [hudProfileKind],
+  );
+
+  const handleHudResetBlock = useCallback(
+    (blockId: HudBlockId) => {
+      setHudLayout((prev) => resetHudBlockPlacement(prev, hudProfileKind, blockId));
+    },
+    [hudProfileKind],
+  );
+
+  const handleHudUpdateOptions = useCallback(
+    (
+      patch: Partial<
+        Pick<HudLayoutProfile, 'extraTopOffset' | 'extraBottomOffset' | 'snapToGrid'>
+      >,
+    ) => {
+      setHudLayout((prev) => updateHudProfileOptions(prev, hudProfileKind, patch));
+    },
+    [hudProfileKind],
+  );
+
+  const handleHudResetProfile = useCallback(() => {
+    setHudLayout((prev) => resetHudProfile(prev, hudProfileKind));
+    showToast('Раскладка сброшена');
+  }, [hudProfileKind, showToast]);
+
+  const handleStartHudEditMode = useCallback(() => {
+    setGridMenuOpen(false);
+    setViewsOpen(false);
+    setSnapMenuOpen(false);
+    setPrimitivesOpen(false);
+    if (hudProfileKind === 'mobile') {
+      setOutlinerOpen(false);
+    }
+    setHudEditMode(true);
+  }, [hudProfileKind]);
+
+  void resolvedSpace;
 
   const sceneInfo: SceneInfoSummary = {
     projectName,
@@ -1544,34 +1685,93 @@ export default function App() {
         onCommitVerticesTransform={handleCommitVerticesTransform}
       />
 
-      <Toolbar
-        shadingMode={shadingMode}
-        showGrid={showGrid}
-        gridStep={snapSettings.gridStep}
-        gridMenuOpen={gridMenuOpen}
-        avoidOutliner={outlinerOpen}
-        showAxes={showAxes}
-        showDebug={showDebug}
-        menuOpen={menuOpen}
-        viewsOpen={viewsOpen}
-        sectionActive={sectionPlane.enabled}
-        cameraLocked={cameraLockedToObject}
-        canUndo={historyMeta.canUndo}
-        canRedo={historyMeta.canRedo}
-        undoLabel={historyMeta.undoLabel}
-        redoLabel={historyMeta.redoLabel}
-        onShadingModeChange={setShadingMode}
-        onToggleGrid={() => setShowGrid((v) => !v)}
-        onOpenGridMenu={handleOpenGridMenu}
-        onCloseGridMenu={handleCloseGridMenu}
-        onGridStepChange={handleGridStepChange}
-        onToggleAxes={() => setShowAxes((v) => !v)}
-        onToggleDebug={() => setShowDebug((v) => !v)}
-        onToggleMenu={handleToggleMenu}
-        onToggleViews={handleToggleViews}
-        onUndo={handleUndo}
-        onRedo={handleRedo}
+      {/* Hidden probe to measure real device env(safe-area-inset-*) values in px */}
+      <div
+        ref={safeAreaProbeRef}
+        aria-hidden="true"
+        className="pointer-events-none fixed left-0 top-0 h-0 w-0 opacity-0"
+        style={{
+          paddingTop: 'env(safe-area-inset-top, 0px)',
+          paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+          paddingLeft: 'env(safe-area-inset-left, 0px)',
+          paddingRight: 'env(safe-area-inset-right, 0px)',
+        }}
       />
+
+      {/* Customizable HUD Block 1: Menu & Undo/Redo */}
+      <HudEditableBlock
+        id="menu"
+        placement={hudProfile.blocks.menu}
+        viewport={hudViewport}
+        editMode={hudEditMode}
+        snapToGrid={hudProfile.snapToGrid}
+        onMoveCommit={handleHudMoveCommit}
+        onRemove={handleHudRemoveBlock}
+      >
+        <MenuUndoBlock
+          menuOpen={menuOpen}
+          canUndo={historyMeta.canUndo}
+          canRedo={historyMeta.canRedo}
+          undoLabel={historyMeta.undoLabel}
+          redoLabel={historyMeta.redoLabel}
+          onToggleMenu={handleToggleMenu}
+          onUndo={handleUndo}
+          onRedo={handleRedo}
+        />
+      </HudEditableBlock>
+
+      {/* Customizable HUD Block 2: Shading mode */}
+      <HudEditableBlock
+        id="shading"
+        placement={hudProfile.blocks.shading}
+        viewport={hudViewport}
+        editMode={hudEditMode}
+        snapToGrid={hudProfile.snapToGrid}
+        onMoveCommit={handleHudMoveCommit}
+        onRemove={handleHudRemoveBlock}
+      >
+        <ShadingModeBlock
+          shadingMode={shadingMode}
+          onShadingModeChange={setShadingMode}
+        />
+      </HudEditableBlock>
+
+      {/* Customizable HUD Block 3: Viewport helpers */}
+      <HudEditableBlock
+        id="helpers"
+        placement={hudProfile.blocks.helpers}
+        viewport={hudViewport}
+        editMode={hudEditMode}
+        snapToGrid={hudProfile.snapToGrid}
+        onMoveCommit={handleHudMoveCommit}
+        onRemove={handleHudRemoveBlock}
+      >
+        <ViewportHelpersBlock
+          showGrid={showGrid}
+          gridMenuOpen={gridMenuOpen}
+          showAxes={showAxes}
+          showDebug={showDebug}
+          viewsOpen={viewsOpen}
+          sectionActive={sectionPlane.enabled}
+          cameraLocked={cameraLockedToObject}
+          onToggleGrid={() => setShowGrid((v) => !v)}
+          onOpenGridMenu={handleOpenGridMenu}
+          onToggleAxes={() => setShowAxes((v) => !v)}
+          onToggleDebug={() => setShowDebug((v) => !v)}
+          onToggleViews={handleToggleViews}
+        />
+      </HudEditableBlock>
+
+      {gridMenuOpen && !hudEditMode && (
+        <GridStepPopover
+          showGrid={showGrid}
+          gridStep={snapSettings.gridStep}
+          avoidOutliner={outlinerOpen}
+          onToggleGrid={() => setShowGrid((v) => !v)}
+          onCloseGridMenu={handleCloseGridMenu}
+          onGridStepChange={handleGridStepChange}
+        />
+      )}
 
       {sectionPlane.drawMode && (
         <div
@@ -1590,69 +1790,141 @@ export default function App() {
         </div>
       )}
 
-      <PrimitivesPanel
-        isOpen={primitivesOpen}
-        onToggleOpen={handleTogglePrimitives}
-        onAddPrimitive={handleRequestAddPrimitive}
-      />
+      {/* Customizable HUD Block 4: Primitives (+) */}
+      <HudEditableBlock
+        id="primitives"
+        placement={hudProfile.blocks.primitives}
+        viewport={hudViewport}
+        editMode={hudEditMode}
+        snapToGrid={hudProfile.snapToGrid}
+        elevated={primitivesOpen}
+        onMoveCommit={handleHudMoveCommit}
+        onRemove={handleHudRemoveBlock}
+      >
+        <PrimitivesPanel
+          isOpen={primitivesOpen}
+          onToggleOpen={handleTogglePrimitives}
+          onAddPrimitive={handleRequestAddPrimitive}
+        />
+      </HudEditableBlock>
 
-      <OutlinerPanel
-        isOpen={outlinerOpen}
-        objects={objects}
-        selectedObjectId={selection.selectedObjectId}
-        selectionMode={selection.mode}
-        selectedSubCount={selectedSubCount}
-        selectedTransform={selectedTransform}
-        onToggleOpen={handleToggleOutliner}
-        onSelectObject={handleSelectObject}
-        onToggleVisibility={handleToggleVisibility}
-        onDeleteObject={handleDeleteObject}
-        onRenameObject={handleRenameObject}
-        onOpenCreateGroup={() => setCreateGroupOpen(true)}
-        onUngroup={handleUngroup}
-        onClearSubSelection={handleClearSubSelection}
-        onSetObjectTransformAxis={handleSetObjectTransformAxis}
-        onUpdateObjectParams={handleUpdateObjectParams}
-        onUpdateObjectMaterial={handleUpdateObjectMaterial}
-        onCloseObjectHoles={() => handleRunModelingOperation('close')}
-      />
+      {/* Customizable HUD Block 5: Outliner (Объекты) */}
+      <HudEditableBlock
+        id="outliner"
+        placement={hudProfile.blocks.outliner}
+        viewport={hudViewport}
+        editMode={hudEditMode}
+        snapToGrid={hudProfile.snapToGrid}
+        elevated={outlinerOpen}
+        onMoveCommit={handleHudMoveCommit}
+        onRemove={handleHudRemoveBlock}
+      >
+        <OutlinerPanel
+          isOpen={outlinerOpen}
+          objects={objects}
+          selectedObjectId={selection.selectedObjectId}
+          selectionMode={selection.mode}
+          selectedSubCount={selectedSubCount}
+          selectedTransform={selectedTransform}
+          onToggleOpen={handleToggleOutliner}
+          onSelectObject={handleSelectObject}
+          onToggleVisibility={handleToggleVisibility}
+          onDeleteObject={handleDeleteObject}
+          onRenameObject={handleRenameObject}
+          onOpenCreateGroup={() => setCreateGroupOpen(true)}
+          onUngroup={handleUngroup}
+          onClearSubSelection={handleClearSubSelection}
+          onSetObjectTransformAxis={handleSetObjectTransformAxis}
+          onUpdateObjectParams={handleUpdateObjectParams}
+          onUpdateObjectMaterial={handleUpdateObjectMaterial}
+          onCloseObjectHoles={() => handleRunModelingOperation('close')}
+        />
+      </HudEditableBlock>
 
-      <ModelingToolbar
-        selectionMode={selection.mode}
-        selectedCount={selectedSubCount}
-        hasTargetObject={selectedObj !== undefined && !selectedObj.isGroup}
-        activeOperation={activeOpUi}
-        feedbackMessage={modelingFeedback}
-        onRunOperation={handleRunModelingOperation}
-        onAdjustOperation={handleAdjustModelingOperation}
-        onDismissOperation={() => {
-          activeOpSessionRef.current = null;
-          setActiveOpUi(null);
-        }}
-        onDismissFeedback={() => setModelingFeedback(null)}
-      />
+      {/* Customizable HUD Block 6: Polygonal Modeling Toolbar */}
+      {((selectedObj !== undefined && !selectedObj.isGroup && selection.mode !== 'object') ||
+        Boolean(modelingFeedback) ||
+        hudEditMode) && (
+        <HudEditableBlock
+          id="modeling"
+          placement={hudProfile.blocks.modeling}
+          viewport={hudViewport}
+          editMode={hudEditMode}
+          snapToGrid={hudProfile.snapToGrid}
+          isPreview={hudEditMode}
+          onMoveCommit={handleHudMoveCommit}
+          onRemove={handleHudRemoveBlock}
+        >
+          <ModelingToolbar
+            selectionMode={selection.mode}
+            selectedCount={selectedSubCount}
+            hasTargetObject={selectedObj !== undefined && !selectedObj.isGroup}
+            activeOperation={activeOpUi}
+            feedbackMessage={modelingFeedback}
+            previewInEditMode={hudEditMode}
+            onRunOperation={handleRunModelingOperation}
+            onAdjustOperation={handleAdjustModelingOperation}
+            onDismissOperation={() => {
+              activeOpSessionRef.current = null;
+              setActiveOpUi(null);
+            }}
+            onDismissFeedback={() => setModelingFeedback(null)}
+          />
+        </HudEditableBlock>
+      )}
 
-      <ModeToolBar
-        selectionMode={selection.mode}
-        gizmoMode={gizmoMode}
-        moveWholeObject={moveWholeObject}
-        transformSpace={transformSpace}
-        multiSelect={multiSelect}
-        snapSettings={snapSettings}
-        snapMenuOpen={snapMenuOpen}
-        showModelingBar={showModelingBar}
-        onSelectionModeChange={handleSelectionModeChange}
-        onGizmoModeChange={handleGizmoModeChange}
-        onToggleMoveWholeObject={handleToggleMoveWholeObject}
-        onCycleTransformSpace={handleCycleTransformSpace}
-        onToggleMultiSelect={() => setMultiSelect((v) => !v)}
-        onToggleSnapEnabled={handleToggleSnapEnabled}
-        onToggleSnapMenu={handleToggleSnapMenu}
-        onCloseSnapMenu={() => setSnapMenuOpen(false)}
-        onToggleSnapType={handleToggleSnapType}
-        onSetAllSnapTypes={handleSetAllSnapTypes}
-        onUpdateSnapStep={handleUpdateSnapStep}
-      />
+      {/* Customizable HUD Block 7: Selection Mode Bar */}
+      <HudEditableBlock
+        id="selectionMode"
+        placement={hudProfile.blocks.selectionMode}
+        viewport={hudViewport}
+        editMode={hudEditMode}
+        snapToGrid={hudProfile.snapToGrid}
+        onMoveCommit={handleHudMoveCommit}
+        onRemove={handleHudRemoveBlock}
+      >
+        <SelectionModeBlock
+          selectionMode={selection.mode}
+          multiSelect={multiSelect}
+          onSelectionModeChange={handleSelectionModeChange}
+          onToggleMultiSelect={() => setMultiSelect((v) => !v)}
+        />
+      </HudEditableBlock>
+
+      {/* Customizable HUD Block 8: Transform & Snapping Tools */}
+      <HudEditableBlock
+        id="transformTools"
+        placement={hudProfile.blocks.transformTools}
+        viewport={hudViewport}
+        editMode={hudEditMode}
+        snapToGrid={hudProfile.snapToGrid}
+        onMoveCommit={handleHudMoveCommit}
+        onRemove={handleHudRemoveBlock}
+      >
+        <TransformToolsBlock
+          gizmoMode={gizmoMode}
+          moveWholeObject={moveWholeObject}
+          transformSpace={transformSpace}
+          snapSettings={snapSettings}
+          snapMenuOpen={snapMenuOpen}
+          onGizmoModeChange={handleGizmoModeChange}
+          onToggleMoveWholeObject={handleToggleMoveWholeObject}
+          onCycleTransformSpace={handleCycleTransformSpace}
+          onToggleSnapEnabled={handleToggleSnapEnabled}
+          onToggleSnapMenu={handleToggleSnapMenu}
+        />
+      </HudEditableBlock>
+
+      {snapMenuOpen && !hudEditMode && (
+        <SnapMenuPopover
+          snapSettings={snapSettings}
+          onToggleSnapEnabled={handleToggleSnapEnabled}
+          onCloseSnapMenu={() => setSnapMenuOpen(false)}
+          onToggleSnapType={handleToggleSnapType}
+          onSetAllSnapTypes={handleSetAllSnapTypes}
+          onUpdateSnapStep={handleUpdateSnapStep}
+        />
+      )}
 
       {pendingPrimitive && (
         <CreatePrimitiveDialog
@@ -1675,7 +1947,7 @@ export default function App() {
         />
       )}
 
-      {viewsOpen && (
+      {viewsOpen && !hudEditMode && (
         <ViewsSectionPanel
           activeView={activeView}
           projectionMode={projectionMode}
@@ -1743,6 +2015,15 @@ export default function App() {
           onToggleAutosave: () => setAutosaveEnabled((v) => !v),
           onResetSettings: handleResetSettings,
         }}
+        hudLayoutProps={{
+          profileKind: hudProfileKind,
+          profile: hudProfile,
+          onStartEditMode: handleStartHudEditMode,
+          onToggleBlockVisible: handleHudToggleBlockVisible,
+          onResetBlock: handleHudResetBlock,
+          onUpdateOptions: handleHudUpdateOptions,
+          onResetProfile: handleHudResetProfile,
+        }}
         onClose={() => setMenuOpen(false)}
         onCreateNewConfirmed={handleCreateNewProject}
         onOpenProjectFile={handleOpenProjectFile}
@@ -1764,7 +2045,21 @@ export default function App() {
         onCheckUpdate={handleCheckUpdate}
       />
 
-      {showDebug && <DebugOverlay stats={stats} />}
+      {/* Customizable HUD Block 9: Debug Overlay */}
+      {(showDebug || hudEditMode) && (
+        <HudEditableBlock
+          id="debugOverlay"
+          placement={hudProfile.blocks.debugOverlay}
+          viewport={hudViewport}
+          editMode={hudEditMode}
+          snapToGrid={hudProfile.snapToGrid}
+          isPreview={hudEditMode && !showDebug}
+          onMoveCommit={handleHudMoveCommit}
+          onRemove={handleHudRemoveBlock}
+        >
+          <DebugOverlay stats={stats} />
+        </HudEditableBlock>
+      )}
 
       {toast && (
         <div
@@ -1780,16 +2075,36 @@ export default function App() {
         </div>
       )}
 
-      {/* Active view plain-text informational indicator */}
-      <div
-        data-testid="active-view-badge"
-        aria-label={`Активный вид: ${formatActiveViewLabel(activeView, projectionMode)}`}
-        className={`pointer-events-none fixed left-[58px] top-[69px] z-10 select-none text-xs font-medium tracking-wide text-[#d4dae5]/80 sm:left-[70px] sm:top-[80px] xl:bottom-4 xl:left-auto xl:right-4 xl:top-auto ${
-          primitivesOpen ? 'hidden xl:block' : 'block'
-        }`}
+      {/* Customizable HUD Block 10: Active View Badge */}
+      <HudEditableBlock
+        id="activeViewBadge"
+        placement={hudProfile.blocks.activeViewBadge}
+        viewport={hudViewport}
+        editMode={hudEditMode}
+        snapToGrid={hudProfile.snapToGrid}
+        onMoveCommit={handleHudMoveCommit}
+        onRemove={handleHudRemoveBlock}
       >
-        {formatActiveViewLabel(activeView, projectionMode)}
-      </div>
+        <div
+          data-testid="active-view-badge"
+          aria-label={`Активный вид: ${formatActiveViewLabel(activeView, projectionMode)}`}
+          className="pointer-events-none select-none whitespace-nowrap rounded-md px-1.5 py-1 text-xs font-medium tracking-wide text-[#d4dae5]/85"
+        >
+          {formatActiveViewLabel(activeView, projectionMode)}
+        </div>
+      </HudEditableBlock>
+
+      <HudLayoutOverlay
+        active={hudEditMode}
+        profileKind={hudProfileKind}
+        profile={hudProfile}
+        onToggleBlockVisible={handleHudToggleBlockVisible}
+        onToggleSnapToGrid={() =>
+          handleHudUpdateOptions({ snapToGrid: !hudProfile.snapToGrid })
+        }
+        onResetProfile={handleHudResetProfile}
+        onDone={() => setHudEditMode(false)}
+      />
     </main>
   );
 }

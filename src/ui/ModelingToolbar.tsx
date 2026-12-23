@@ -28,6 +28,7 @@ interface ModelingToolbarProps {
   hasTargetObject: boolean;
   activeOperation: ActiveModelingOpUi | null;
   feedbackMessage: string | null;
+  previewInEditMode?: boolean;
   onRunOperation: (op: ModelingOperationType) => void;
   onAdjustOperation: (param: number) => void;
   onDismissOperation: () => void;
@@ -115,15 +116,16 @@ export function ModelingToolbar({
   hasTargetObject,
   activeOperation,
   feedbackMessage,
+  previewInEditMode = false,
   onRunOperation,
   onAdjustOperation,
   onDismissOperation,
   onDismissFeedback,
 }: ModelingToolbarProps) {
-  if (!hasTargetObject && !feedbackMessage) {
+  if (!hasTargetObject && !feedbackMessage && !previewInEditMode) {
     return null;
   }
-  const showTools = hasTargetObject && selectionMode !== 'object';
+  const showTools = (hasTargetObject && selectionMode !== 'object') || previewInEditMode;
   if (!showTools && !feedbackMessage) {
     return null;
   }
@@ -132,7 +134,7 @@ export function ModelingToolbar({
     <div
       aria-label="Инструменты полигонального моделирования"
       data-testid="modeling-toolbar"
-      className="pointer-events-none fixed inset-x-0 bottom-[114px] z-20 flex flex-col items-center gap-1.5 px-2 md:bottom-[64px]"
+      className="flex max-w-[calc(100vw-16px)] flex-col items-center gap-1.5"
     >
       {/* Validation / usage notice banner */}
       {feedbackMessage && (

@@ -17,6 +17,7 @@ import {
   HelpCircle,
   History,
   Info,
+  LayoutGrid,
   Loader2,
   RefreshCw,
   RotateCcw,
@@ -30,11 +31,13 @@ import { APP_NAME, APP_VERSION, PROJECT_FILE_EXTENSION } from '../core/appMeta';
 import type { UpdateCheckStatus } from '../core/io/updateChecker';
 import type { RecentProjectEntry } from '../io/browserFiles';
 import type { ExportFormat } from '../io/sceneExporter';
+import { HudLayoutMenuView, type HudLayoutMenuViewProps } from './HudLayoutMenuView';
 import { SettingsContent, type SettingsContentProps } from './SettingsPanel';
 
 export type AppMenuView =
   | 'main'
   | 'settings'
+  | 'hudLayout'
   | 'saveAs'
   | 'confirmNew'
   | 'export'
@@ -69,6 +72,7 @@ interface AppMenuDrawerProps {
   autosaveSavedAt: string | null;
   updateStatus: UpdateCheckStatus;
   settingsProps: SettingsContentProps;
+  hudLayoutProps: HudLayoutMenuViewProps;
   onClose: () => void;
   onCreateNewConfirmed: () => void;
   onOpenProjectFile: () => void;
@@ -163,6 +167,7 @@ function formatDateRu(iso: string | null): string {
 const VIEW_TITLES: Record<AppMenuView, string> = {
   main: APP_NAME,
   settings: 'Настройки',
+  hudLayout: 'Настройка интерфейса',
   saveAs: 'Сохранить как',
   confirmNew: 'Новый проект',
   export: 'Экспорт',
@@ -185,6 +190,7 @@ export function AppMenuDrawer({
   autosaveSavedAt,
   updateStatus,
   settingsProps,
+  hudLayoutProps,
   onClose,
   onCreateNewConfirmed,
   onOpenProjectFile,
@@ -252,7 +258,7 @@ export function AppMenuDrawer({
         className="relative z-10 flex h-full w-[min(320px,calc(100vw-40px))] flex-col border-r border-white/10 bg-[#17191e]/98 shadow-2xl"
       >
         {/* Header */}
-        <div className="flex h-14 shrink-0 items-center gap-2 border-b border-white/10 px-3">
+        <div className="flex min-h-[3.5rem] shrink-0 items-center gap-2 border-b border-white/10 px-3 pt-[env(safe-area-inset-top)]">
           {view !== 'main' && (
             <button
               type="button"
@@ -437,6 +443,14 @@ export function AppMenuDrawer({
 
               <SectionHeading>Приложение</SectionHeading>
               <MenuRow
+                testId="menu-hud-layout-btn"
+                icon={<LayoutGrid className="h-4 w-4" />}
+                label="Настройка интерфейса"
+                hint="Положение, скрытие и отступы панелей"
+                showChevron
+                onClick={() => setView('hudLayout')}
+              />
+              <MenuRow
                 testId="menu-settings-btn"
                 icon={<SlidersHorizontal className="h-4 w-4" />}
                 label="Настройки"
@@ -459,6 +473,16 @@ export function AppMenuDrawer({
                 onClick={() => setView('help')}
               />
             </>
+          )}
+
+          {view === 'hudLayout' && (
+            <HudLayoutMenuView
+              {...hudLayoutProps}
+              onStartEditMode={() => {
+                hudLayoutProps.onStartEditMode();
+                onClose();
+              }}
+            />
           )}
 
           {view === 'settings' && (

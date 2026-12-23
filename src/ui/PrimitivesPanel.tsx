@@ -38,7 +38,7 @@ export function PrimitivesPanel({
   return (
     <aside
       aria-label="Добавить объект"
-      className={`fixed left-2.5 top-[76px] z-20 flex max-h-[calc(100vh-190px)] flex-col rounded-xl border border-white/10 bg-[#1b1d22]/95 shadow-lg sm:left-4 sm:top-[84px] md:max-h-[calc(100vh-150px)] ${
+      className={`flex max-h-[calc(100vh-140px)] flex-col rounded-xl border border-white/10 bg-[#1b1d22]/95 shadow-lg ${
         isOpen ? 'w-[208px] sm:w-[224px]' : 'w-auto'
       }`}
     >
