@@ -70,8 +70,8 @@ else
   run_step "Sync Android project (cap sync android)" npx cap sync android
 fi
 
-# Configure consistent single-key APK signing when secrets are provided.
-KEYSTORE_PATH="$ROOT_DIR/android/app/forma3d-signing.jks"
+# Configure consistent single-key APK signing when ANDROID_KEYSTORE_BASE64 is provided.
+KEYSTORE_PATH="$ROOT_DIR/android/app/forma3d-signing.p12"
 GRADLE_FILE="$ROOT_DIR/android/app/build.gradle"
 SIGNING_ENABLED="false"
 
@@ -80,10 +80,7 @@ cleanup_keystore() {
 }
 trap cleanup_keystore EXIT
 
-if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ] && \
-   [ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ] && \
-   [ -n "${ANDROID_KEY_ALIAS:-}" ] && \
-   [ -n "${ANDROID_KEY_PASSWORD:-}" ]; then
+if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
   log ""
   log "=== STEP: Configure single-key APK signing ==="
   printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KEYSTORE_PATH"
@@ -91,20 +88,13 @@ if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ] && \
     log "=== RESULT: FAILED | step=Decode keystore | exit=1 | empty keystore file ==="
     exit 1
   fi
-  if command -v keytool >/dev/null 2>&1; then
-    CERT_SHA="$(keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" 2>/dev/null | grep -m1 'SHA256:' | sed 's/^[[:space:]]*//' || true)"
-    if [ -n "$CERT_SHA" ]; then
-      log "Signing certificate: ${CERT_SHA}"
-    else
-      log "Warning: could not read SHA256 fingerprint via keytool (check alias/password)"
-    fi
-  fi
   SIGNING_ENABLED="true"
+  log "Signing configured successfully using unified keystore."
 else
   log ""
   log "=== Signing notice ==="
-  log "Unified signing secrets are not set (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD)."
-  log "Building with ephemeral Gradle debug keystore — add those 4 GitHub Secrets to install updates over previous APKs without signature conflict."
+  log "ANDROID_KEYSTORE_BASE64 secret is not set. Building with ephemeral Gradle debug keystore."
+  log "Add ANDROID_KEYSTORE_BASE64 GitHub Secret to install updates over previous APKs without signature conflict."
 fi
 
 # Write an isolated Gradle override applied via init/apply so build.gradle stays clean and idempotent.
@@ -120,10 +110,11 @@ EOF
     cat >> "$ROOT_DIR/android/app/signing-override.gradle" <<'EOF'
     signingConfigs {
         forma3dUnified {
-            storeFile file("forma3d-signing.jks")
-            storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
-            keyAlias System.getenv("ANDROID_KEY_ALIAS")
-            keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+            storeFile file("forma3d-signing.p12")
+            storePassword "forma3dpassword"
+            keyAlias "forma3dkey"
+            keyPassword "forma3dpassword"
+            storeType "PKCS12"
             v1SigningEnabled true
             v2SigningEnabled true
         }
