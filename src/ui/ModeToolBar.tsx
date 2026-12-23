@@ -401,7 +401,7 @@ export function ModeToolBar({
 
       <nav
         aria-label="Режимы выбора и трансформации"
-        className="pointer-events-none fixed inset-x-0 bottom-2 z-20 flex flex-col items-center gap-1.5 px-2 md:bottom-3 md:flex-row md:justify-center md:gap-2"
+        className="pointer-events-none fixed inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 flex flex-col items-center gap-1.5 px-2 md:bottom-[max(1.25rem,env(safe-area-inset-bottom))] md:flex-row md:justify-center md:gap-2"
       >
         {/* Selection Mode Segmented Bar */}
         <div
