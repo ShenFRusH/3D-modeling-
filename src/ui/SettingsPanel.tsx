@@ -1,4 +1,4 @@
-import { Compass, Globe, Sparkles, X } from 'lucide-react';
+import { Compass, Globe, RotateCcw, Sparkles } from 'lucide-react';
 import {
   resolveTransformSpace,
   type GizmoMode,
@@ -6,16 +6,17 @@ import {
 } from '../core/tools/gizmoMath';
 import { EditableNumber } from './EditableNumber';
 
-interface SettingsPanelProps {
+export interface SettingsContentProps {
   transformSpace: TransformSpace;
   gizmoMode: GizmoMode;
   gizmoSizeScale: number;
   cameraSensitivity: number;
-  avoidOutliner?: boolean;
+  autosaveEnabled: boolean;
   onTransformSpaceChange: (space: TransformSpace) => void;
   onGizmoSizeScaleChange: (scale: number) => void;
   onCameraSensitivityChange: (sens: number) => void;
-  onClose: () => void;
+  onToggleAutosave: () => void;
+  onResetSettings: () => void;
 }
 
 const SPACE_OPTIONS: ReadonlyArray<{
@@ -51,40 +52,24 @@ function SpaceIcon({ space }: { space: TransformSpace }) {
   }
 }
 
-export function SettingsPanel({
+export function SettingsContent({
   transformSpace,
   gizmoMode,
   gizmoSizeScale,
   cameraSensitivity,
-  avoidOutliner = false,
+  autosaveEnabled,
   onTransformSpaceChange,
   onGizmoSizeScaleChange,
   onCameraSensitivityChange,
-  onClose,
-}: SettingsPanelProps) {
+  onToggleAutosave,
+  onResetSettings,
+}: SettingsContentProps) {
   const effectiveSpace = resolveTransformSpace(transformSpace, gizmoMode);
 
   return (
-    <section
-      aria-label="Настройки вьюпорта и гизмо"
-      className={`fixed right-2.5 top-[58px] z-30 max-h-[calc(100vh-140px)] w-[min(312px,calc(100vw-20px))] overflow-y-auto rounded-xl border border-white/12 bg-[#1b1d22]/98 p-3.5 shadow-2xl sm:right-4 sm:top-[68px] ${
-        avoidOutliner ? 'xl:right-[324px]' : ''
-      }`}
-    >
-      <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
-        <h2 className="text-sm font-semibold text-[#edf0f5]">Настройки</h2>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Закрыть настройки"
-          className="flex h-8 w-8 items-center justify-center rounded-lg text-[#9aa3b2] transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e07b39]"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-
+    <div data-testid="menu-settings-view" className="space-y-4">
       {/* Coordinate Space / Axis Orientation */}
-      <div className="mt-3">
+      <div>
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold text-[#cfd5e0]">Ориентация осей</span>
           <span className="font-mono-tabular text-[11px] text-[#f0a56f]">
@@ -105,6 +90,7 @@ export function SettingsPanel({
                 type="button"
                 role="radio"
                 aria-checked={active}
+                data-testid={`settings-space-${opt.value}`}
                 onClick={() => onTransformSpaceChange(opt.value)}
                 className={`flex items-start gap-2.5 rounded-lg border px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e07b39] ${
                   active
@@ -128,7 +114,7 @@ export function SettingsPanel({
       </div>
 
       {/* Gizmo size & Camera sensitivity */}
-      <div className="mt-3.5 space-y-3 border-t border-white/10 pt-3">
+      <div className="space-y-3 border-t border-white/10 pt-3">
         <div>
           <div className="flex items-center justify-between text-xs">
             <span className="font-medium text-[#cfd5e0]">Размер гизмо</span>
@@ -185,6 +171,44 @@ export function SettingsPanel({
           />
         </div>
       </div>
-    </section>
+
+      {/* Autosave & reset */}
+      <div className="space-y-2.5 border-t border-white/10 pt-3">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={autosaveEnabled}
+          onClick={onToggleAutosave}
+          className="flex w-full items-center justify-between gap-3 rounded-lg border border-white/8 bg-white/[0.03] px-3 py-2.5 text-left transition-colors hover:bg-white/[0.07]"
+        >
+          <div>
+            <span className="block text-xs font-semibold text-[#e1e5ec]">Автосохранение черновика</span>
+            <span className="mt-0.5 block text-[11px] text-[#949dad]">
+              Сохранять копию сцены в памяти устройства
+            </span>
+          </div>
+          <span
+            className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
+              autosaveEnabled ? 'bg-[#e07b39]' : 'bg-white/15'
+            }`}
+          >
+            <span
+              className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${
+                autosaveEnabled ? 'translate-x-4.5' : 'translate-x-0.5'
+              }`}
+            />
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onResetSettings}
+          className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] text-xs font-medium text-[#c5ccd8] transition-colors hover:bg-white/10 hover:text-white"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+          <span>Сбросить настройки по умолчанию</span>
+        </button>
+      </div>
+    </div>
   );
 }

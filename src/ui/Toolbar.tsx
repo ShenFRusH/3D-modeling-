@@ -4,8 +4,8 @@ import {
   Axis3d,
   Box,
   Grid3x3,
+  Menu,
   Redo2,
-  SlidersHorizontal,
   Undo2,
   Video,
   X,
@@ -21,7 +21,7 @@ interface ToolbarProps {
   avoidOutliner: boolean;
   showAxes: boolean;
   showDebug: boolean;
-  showSettings: boolean;
+  menuOpen: boolean;
   viewsOpen: boolean;
   sectionActive: boolean;
   cameraLocked: boolean;
@@ -36,7 +36,7 @@ interface ToolbarProps {
   onGridStepChange: (step: number) => void;
   onToggleAxes: () => void;
   onToggleDebug: () => void;
-  onToggleSettings: () => void;
+  onToggleMenu: () => void;
   onToggleViews: () => void;
   onUndo: () => void;
   onRedo: () => void;
@@ -53,7 +53,7 @@ export function Toolbar({
   avoidOutliner,
   showAxes,
   showDebug,
-  showSettings,
+  menuOpen,
   viewsOpen,
   sectionActive,
   cameraLocked,
@@ -68,7 +68,7 @@ export function Toolbar({
   onGridStepChange,
   onToggleAxes,
   onToggleDebug,
-  onToggleSettings,
+  onToggleMenu,
   onToggleViews,
   onUndo,
   onRedo,
@@ -127,13 +127,28 @@ export function Toolbar({
   return (
     <>
       <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-center justify-between gap-1.5 px-2.5 pt-2.5 sm:gap-2 sm:px-4 sm:pt-3">
-        {/* Zone 1: Brand + Undo/Redo */}
-        <div className="pointer-events-auto flex items-center gap-0.5 rounded-xl border border-white/10 bg-[#1b1d22]/95 p-1 shadow-lg sm:gap-1 sm:px-2 sm:py-1">
-          <span className="hidden px-1.5 text-sm font-semibold tracking-tight text-[#edf0f5] whitespace-nowrap shrink-0 min-[480px]:inline">
+        {/* Zone 1: Menu + Brand + Undo/Redo */}
+        <div className="pointer-events-auto flex items-center gap-0.5 rounded-xl border border-white/10 bg-[#1b1d22]/95 p-1 shadow-lg sm:gap-1 sm:px-1.5 sm:py-1">
+          <button
+            type="button"
+            data-testid="app-menu-btn"
+            onClick={onToggleMenu}
+            aria-expanded={menuOpen}
+            aria-label="Меню приложения"
+            title="Меню"
+            className={`flex h-9 w-9 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e07b39] sm:h-10 sm:w-10 ${
+              menuOpen
+                ? 'bg-[#e07b39] text-[#121316]'
+                : 'text-[#e1e5ec] hover:bg-white/8 hover:text-white'
+            }`}
+          >
+            <Menu className="h-4.5 w-4.5 sm:h-5 sm:w-5" />
+          </button>
+          <span className="hidden px-1 text-sm font-semibold tracking-tight text-[#edf0f5] whitespace-nowrap shrink-0 min-[520px]:inline">
             Форма3D
           </span>
           <span
-            className="mx-1 hidden h-5 w-px bg-white/10 min-[480px]:inline-block"
+            className="mx-0.5 hidden h-5 w-px bg-white/10 min-[520px]:inline-block"
             aria-hidden="true"
           />
           <button
@@ -271,7 +286,7 @@ export function Toolbar({
             aria-pressed={showDebug}
             aria-label="Показать или скрыть отладочную статистику"
             title="Счётчик FPS и полигонов"
-            className={`flex h-9 items-center gap-1.5 rounded-lg px-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e07b39] sm:h-10 sm:px-2.5 xl:px-3 xl:text-sm ${
+            className={`flex h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e07b39] sm:h-10 sm:px-2.5 xl:px-3 xl:text-sm ${
               showDebug
                 ? 'bg-white/12 text-[#f0a56f]'
                 : 'text-[#9aa2b1] hover:bg-white/8 hover:text-white'
@@ -279,22 +294,6 @@ export function Toolbar({
           >
             <Activity className="h-4 w-4" />
             <span className="hidden xl:inline">Отладка</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleSettings}
-            aria-pressed={showSettings}
-            aria-label="Настройки"
-            title="Настройки осей и управления"
-            className={`flex h-9 items-center gap-1.5 rounded-lg px-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e07b39] sm:h-10 sm:px-2.5 xl:px-3 xl:text-sm ${
-              showSettings
-                ? 'bg-[#e07b39] text-[#121316]'
-                : 'text-[#9aa2b1] hover:bg-white/8 hover:text-white'
-            }`}
-          >
-            <SlidersHorizontal className="h-4 w-4" />
-            <span className="hidden xl:inline">Настройки</span>
           </button>
         </div>
       </header>

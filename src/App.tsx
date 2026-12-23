@@ -69,7 +69,42 @@ import {
   type CameraViewPreset,
   type SectionPlaneState,
 } from './core/tools/sectionPlane';
+import {
+  APP_VERSION,
+  DEFAULT_PROJECT_NAME,
+  PROJECT_FILE_EXTENSION,
+  UPDATE_CHECK_URL,
+  sanitizeFileName,
+  stripFileExtension,
+} from './core/appMeta';
+import {
+  exportSceneToGltf,
+  exportSceneToObj,
+  exportSceneToStlBinary,
+  importObjToMeshes,
+  importStlToMesh,
+} from './core/io/meshFormats';
+import {
+  deserializeSceneProject,
+  mergeProjectIntoScene,
+  stringifySceneProject,
+} from './core/io/projectFormat';
+import { checkForAppUpdate, type UpdateCheckStatus } from './core/io/updateChecker';
+import {
+  clearAutosaveDraft,
+  downloadBinaryFile,
+  downloadTextFile,
+  loadAppPrefs,
+  loadAutosaveDraft,
+  loadRecentProjects,
+  pushRecentProject,
+  saveAppPrefs,
+  saveAutosaveDraft,
+  type RecentProjectEntry,
+} from './io/browserFiles';
+import type { ExportFormat } from './io/sceneExporter';
 import type { RenderStats, ShadingMode } from './render/viewportRenderer';
+import { AppMenuDrawer, type SceneInfoSummary } from './ui/AppMenuDrawer';
 import { CreateGroupDialog } from './ui/CreateGroupDialog';
 import {
   CreatePrimitiveDialog,
@@ -87,7 +122,6 @@ import {
   type SelectedTransformValues,
 } from './ui/OutlinerPanel';
 import { PrimitivesPanel } from './ui/PrimitivesPanel';
-import { SettingsPanel } from './ui/SettingsPanel';
 import { Toolbar } from './ui/Toolbar';
 import { ViewportCanvas, type CameraCommand } from './ui/ViewportCanvas';
 import { ViewsSectionPanel } from './ui/ViewsSectionPanel';
@@ -242,12 +276,15 @@ export default function App() {
     typeof window !== 'undefined' ? window.innerWidth >= 1024 && window.innerHeight >= 560 : true,
   );
 
+  const initialPrefsRef = useRef(loadAppPrefs());
+  const initialPrefs = initialPrefsRef.current;
+
   const [shadingMode, setShadingMode] = useState<ShadingMode>('solid');
-  const [showGrid, setShowGrid] = useState(true);
+  const [showGrid, setShowGrid] = useState(() => initialPrefs.showGrid ?? true);
   const [gridMenuOpen, setGridMenuOpen] = useState(false);
-  const [showAxes, setShowAxes] = useState(true);
+  const [showAxes, setShowAxes] = useState(() => initialPrefs.showAxes ?? true);
   const [showDebug, setShowDebug] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [viewsOpen, setViewsOpen] = useState(false);
   const [activeView, setActiveView] = useState<CameraViewPreset | 'section' | null>('perspective');
   const [projectionMode, setProjectionMode] = useState<CameraProjectionMode>('perspective');
@@ -260,12 +297,39 @@ export default function App() {
 
   const [gizmoMode, setGizmoMode] = useState<GizmoMode>('translate');
   const [moveWholeObject, setMoveWholeObject] = useState(false);
-  const [transformSpace, setTransformSpace] = useState<TransformSpace>('auto');
-  const [gizmoSizeScale, setGizmoSizeScale] = useState(1.0);
-  const [cameraSensitivity, setCameraSensitivity] = useState(1.0);
-  const [snapSettings, setSnapSettings] = useState<SnapSettings>(DEFAULT_SNAP_SETTINGS);
+  const [transformSpace, setTransformSpace] = useState<TransformSpace>(
+    () => initialPrefs.transformSpace ?? 'auto',
+  );
+  const [gizmoSizeScale, setGizmoSizeScale] = useState(
+    () => initialPrefs.gizmoSizeScale ?? 1.0,
+  );
+  const [cameraSensitivity, setCameraSensitivity] = useState(
+    () => initialPrefs.cameraSensitivity ?? 1.0,
+  );
+  const [autosaveEnabled, setAutosaveEnabled] = useState(
+    () => initialPrefs.autosaveEnabled ?? true,
+  );
+  const [snapSettings, setSnapSettings] = useState<SnapSettings>(() => ({
+    ...DEFAULT_SNAP_SETTINGS,
+    gridStep: initialPrefs.gridStep ?? DEFAULT_SNAP_SETTINGS.gridStep,
+  }));
   const [snapMenuOpen, setSnapMenuOpen] = useState(false);
   const [multiSelect, setMultiSelect] = useState(false);
+
+  // Project lifecycle & menu state
+  const [projectName, setProjectName] = useState(DEFAULT_PROJECT_NAME);
+  const [isDirty, setIsDirty] = useState(false);
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
+  const [recentProjects, setRecentProjects] = useState<RecentProjectEntry[]>(() =>
+    loadRecentProjects(),
+  );
+  const [autosaveDraft, setAutosaveDraft] = useState(() => loadAutosaveDraft());
+  const [updateStatus, setUpdateStatus] = useState<UpdateCheckStatus>({ state: 'idle' });
+  const [toast, setToast] = useState<{ text: string; tone: 'info' | 'error' } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const openFileInputRef = useRef<HTMLInputElement | null>(null);
+  const importFileInputRef = useRef<HTMLInputElement | null>(null);
+  const suppressDirtyRef = useRef(false);
   const [pendingPrimitive, setPendingPrimitive] = useState<PrimitiveType | null>(null);
   const [createGroupOpen, setCreateGroupOpen] = useState(false);
   const [selection, setSelection] = useState<SelectionState>(() =>
@@ -309,11 +373,71 @@ export default function App() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
+  const showToast = useCallback((text: string, tone: 'info' | 'error' = 'info') => {
+    setToast({ text, tone });
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 3200);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    saveAppPrefs({
+      transformSpace,
+      gizmoSizeScale,
+      cameraSensitivity,
+      autosaveEnabled,
+      showGrid,
+      showAxes,
+      gridStep: snapSettings.gridStep,
+    });
+  }, [
+    transformSpace,
+    gizmoSizeScale,
+    cameraSensitivity,
+    autosaveEnabled,
+    showGrid,
+    showAxes,
+    snapSettings.gridStep,
+  ]);
+
+  useEffect(() => {
+    if (!autosaveEnabled || !isDirty) return;
+    const timer = window.setTimeout(() => {
+      const savedAt = new Date().toISOString();
+      const json = stringifySceneProject(scene, {
+        projectName,
+        selectedObjectId: selection.selectedObjectId,
+        savedAt,
+      });
+      if (saveAutosaveDraft(projectName, json, savedAt)) {
+        setAutosaveDraft({ projectName, json, savedAt });
+      }
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [autosaveEnabled, isDirty, sceneRevision, projectName, scene, selection.selectedObjectId]);
+
   const syncFromScene = useCallback(
     (preferredSelectedId?: EntityId | null, keepSubSelection = false) => {
       const nextObjects = scene.getObjectSummaries();
       setObjects(nextObjects);
       setSceneRevision((v) => v + 1);
+      if (suppressDirtyRef.current) {
+        suppressDirtyRef.current = false;
+      } else {
+        setIsDirty(true);
+      }
       setHistoryMeta({
         canUndo: history.canUndo,
         canRedo: history.canRedo,
@@ -797,7 +921,7 @@ export default function App() {
       if (next && !isDesktop) {
         setOutlinerOpen(false);
         setGridMenuOpen(false);
-        setShowSettings(false);
+        setMenuOpen(false);
         setViewsOpen(false);
         setSnapMenuOpen(false);
       }
@@ -813,7 +937,7 @@ export default function App() {
       }
       if (next && typeof window !== 'undefined' && window.innerWidth < 1280) {
         setGridMenuOpen(false);
-        setShowSettings(false);
+        setMenuOpen(false);
         setViewsOpen(false);
         setSnapMenuOpen(false);
       }
@@ -823,7 +947,7 @@ export default function App() {
 
   const handleOpenGridMenu = useCallback(() => {
     setGridMenuOpen(true);
-    setShowSettings(false);
+    setMenuOpen(false);
     setViewsOpen(false);
     setSnapMenuOpen(false);
     if (typeof window !== 'undefined' && window.innerWidth < 1280) {
@@ -835,16 +959,14 @@ export default function App() {
     setGridMenuOpen(false);
   }, []);
 
-  const handleToggleSettings = useCallback(() => {
-    setShowSettings((prev) => {
+  const handleToggleMenu = useCallback(() => {
+    setMenuOpen((prev) => {
       const next = !prev;
       if (next) {
         setGridMenuOpen(false);
         setViewsOpen(false);
         setSnapMenuOpen(false);
-        if (typeof window !== 'undefined' && window.innerWidth < 1280) {
-          setOutlinerOpen(false);
-        }
+        setPrimitivesOpen(false);
       }
       return next;
     });
@@ -855,7 +977,7 @@ export default function App() {
       const next = !prev;
       if (next) {
         setGridMenuOpen(false);
-        setShowSettings(false);
+        setMenuOpen(false);
         setSnapMenuOpen(false);
         if (typeof window !== 'undefined' && window.innerWidth < 1280) {
           setOutlinerOpen(false);
@@ -870,7 +992,7 @@ export default function App() {
       const next = !prev;
       if (next) {
         setGridMenuOpen(false);
-        setShowSettings(false);
+        setMenuOpen(false);
         setViewsOpen(false);
         if (
           typeof window !== 'undefined' &&
@@ -991,12 +1113,272 @@ export default function App() {
       const nextDraw = !prev.drawMode;
       if (nextDraw) {
         setViewsOpen(false);
-        setShowSettings(false);
+        setMenuOpen(false);
         setGridMenuOpen(false);
         setSnapMenuOpen(false);
       }
       return { ...prev, drawMode: nextDraw };
     });
+  }, []);
+
+  const handleCreateNewProject = useCallback(() => {
+    clearModelingUiState();
+    scene.clear();
+    history.clear();
+    const cube = scene.createPrimitiveObject('cube', [0, 0, 0]);
+    scene.addObject(cube);
+    clearAutosaveDraft();
+    setAutosaveDraft(null);
+    setProjectName(DEFAULT_PROJECT_NAME);
+    setLastSavedAt(null);
+    setIsDirty(false);
+    setSectionPlane(createDefaultSectionPlane());
+    setActiveView('perspective');
+    setProjectionMode('perspective');
+    setCameraLockedToObject(false);
+    suppressDirtyRef.current = true;
+    syncFromScene(cube.id);
+    dispatchCameraCommand('reset');
+    showToast('Создан новый проект');
+  }, [clearModelingUiState, scene, history, syncFromScene, dispatchCameraCommand, showToast]);
+
+  const persistProjectWithName = useCallback(
+    (name: string, download = true) => {
+      const cleaned = name.trim() || DEFAULT_PROJECT_NAME;
+      const savedAt = new Date().toISOString();
+      const json = stringifySceneProject(scene, {
+        projectName: cleaned,
+        selectedObjectId: selection.selectedObjectId,
+        savedAt,
+      });
+      if (download) {
+        downloadTextFile(
+          json,
+          sanitizeFileName(cleaned, PROJECT_FILE_EXTENSION),
+          'application/json;charset=utf-8',
+        );
+      }
+      const nextRecents = pushRecentProject({
+        name: cleaned,
+        savedAt,
+        objectCount: scene.getAllObjects().length,
+        json,
+      });
+      setRecentProjects(nextRecents);
+      clearAutosaveDraft();
+      setAutosaveDraft(null);
+      setProjectName(cleaned);
+      setLastSavedAt(savedAt);
+      setIsDirty(false);
+      showToast(`Сохранено: ${cleaned}`);
+    },
+    [scene, selection.selectedObjectId, showToast],
+  );
+
+  const handleSaveProject = useCallback(() => {
+    persistProjectWithName(projectName, true);
+  }, [persistProjectWithName, projectName]);
+
+  const handleSaveProjectAs = useCallback(
+    (nextName: string) => {
+      persistProjectWithName(nextName, true);
+    },
+    [persistProjectWithName],
+  );
+
+  const loadProjectJsonString = useCallback(
+    (json: string, fallbackName?: string, sourceLabel = 'Проект открыт') => {
+      const res = deserializeSceneProject(json, scene);
+      if (!res.ok) {
+        showToast(res.error, 'error');
+        return false;
+      }
+      clearModelingUiState();
+      history.clear();
+      const resolvedName = res.projectName || fallbackName || DEFAULT_PROJECT_NAME;
+      setProjectName(resolvedName);
+      setLastSavedAt(res.savedAt);
+      setIsDirty(false);
+      suppressDirtyRef.current = true;
+      syncFromScene(res.selectedObjectId);
+      dispatchCameraCommand('reset');
+      showToast(`${sourceLabel}: ${resolvedName}`);
+      return true;
+    },
+    [scene, history, clearModelingUiState, syncFromScene, dispatchCameraCommand, showToast],
+  );
+
+  const handleOpenProjectFile = useCallback(() => {
+    openFileInputRef.current?.click();
+  }, []);
+
+  const handleOpenFileChange = useCallback(
+    async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        const text = await file.text();
+        loadProjectJsonString(text, stripFileExtension(file.name), 'Открыт проект');
+      } catch {
+        showToast('Не удалось прочитать файл проекта.', 'error');
+      }
+    },
+    [loadProjectJsonString, showToast],
+  );
+
+  const handleOpenRecentProject = useCallback(
+    (entry: RecentProjectEntry) => {
+      loadProjectJsonString(entry.json, entry.name, 'Открыт');
+    },
+    [loadProjectJsonString],
+  );
+
+  const handleRestoreAutosave = useCallback(() => {
+    if (!autosaveDraft) return;
+    const ok = loadProjectJsonString(autosaveDraft.json, autosaveDraft.projectName, 'Восстановлен черновик');
+    if (ok) {
+      setIsDirty(true);
+    }
+  }, [autosaveDraft, loadProjectJsonString]);
+
+  const handleImportFile = useCallback(() => {
+    importFileInputRef.current?.click();
+  }, []);
+
+  const handleImportFileChange = useCallback(
+    async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      const lower = file.name.toLowerCase();
+      const baseName = stripFileExtension(file.name) || 'Импорт';
+      try {
+        if (lower.endsWith('.obj')) {
+          const text = await file.text();
+          const parts = importObjToMeshes(text, baseName);
+          if (parts.length === 0) {
+            showToast('В OBJ-файле не найдена геометрия.', 'error');
+            return;
+          }
+          let lastId: EntityId | null = null;
+          for (const part of parts) {
+            const obj = scene.createCustomObject(part.name, part.mesh);
+            history.execute(new AddObjectCommand(scene, obj));
+            lastId = obj.id;
+          }
+          syncFromScene(lastId);
+          dispatchCameraCommand('focusObject');
+          showToast(`Импортировано объектов: ${parts.length}`);
+        } else if (lower.endsWith('.stl')) {
+          const buffer = await file.arrayBuffer();
+          const part = importStlToMesh(new Uint8Array(buffer), baseName);
+          if (!part) {
+            showToast('Не удалось распознать STL-модель.', 'error');
+            return;
+          }
+          const obj = scene.createCustomObject(part.name, part.mesh);
+          history.execute(new AddObjectCommand(scene, obj));
+          syncFromScene(obj.id);
+          dispatchCameraCommand('focusObject');
+          showToast(`Импортирован STL: ${part.name}`);
+        } else if (lower.endsWith('.f3d') || lower.endsWith('.json')) {
+          const text = await file.text();
+          const merged = mergeProjectIntoScene(text, scene);
+          if (!merged.ok) {
+            showToast(merged.error, 'error');
+            return;
+          }
+          if (merged.rootObjects.length === 0) {
+            showToast('В выбранном проекте нет объектов.', 'error');
+            return;
+          }
+          let lastId: EntityId | null = null;
+          for (const rootObj of merged.rootObjects) {
+            history.execute(new AddObjectCommand(scene, rootObj));
+            lastId = rootObj.id;
+          }
+          syncFromScene(lastId);
+          showToast(`Импортировано из проекта: ${merged.rootObjects.length}`);
+        } else {
+          showToast('Поддерживаются форматы .obj, .stl, .f3d и .json.', 'error');
+        }
+      } catch {
+        showToast('Ошибка при импорте файла.', 'error');
+      }
+    },
+    [scene, history, syncFromScene, dispatchCameraCommand, showToast],
+  );
+
+  const handleExportFormat = useCallback(
+    (format: ExportFormat | 'f3d') => {
+      if (format === 'f3d') {
+        persistProjectWithName(projectName, true);
+        return;
+      }
+      const visibleCount = scene
+        .getAllObjects()
+        .filter((o) => !o.isGroup && o.mesh !== null && o.isEffectivelyVisible()).length;
+      if (visibleCount === 0) {
+        showToast('Нет видимых объектов для экспорта.', 'error');
+        return;
+      }
+      try {
+        if (format === 'obj') {
+          const content = exportSceneToObj(scene);
+          downloadTextFile(content, sanitizeFileName(projectName, '.obj'), 'text/plain;charset=utf-8');
+          showToast('Экспортирован OBJ');
+        } else if (format === 'stl') {
+          const bytes = exportSceneToStlBinary(scene);
+          downloadBinaryFile(bytes, sanitizeFileName(projectName, '.stl'), 'model/stl');
+          showToast('Экспортирован STL');
+        } else if (format === 'gltf') {
+          const content = exportSceneToGltf(scene);
+          downloadTextFile(content, sanitizeFileName(projectName, '.gltf'), 'model/gltf+json');
+          showToast('Экспортирован glTF 2.0');
+        }
+      } catch {
+        showToast('Не удалось выполнить экспорт.', 'error');
+      }
+    },
+    [persistProjectWithName, projectName, scene, showToast],
+  );
+
+  const handleDuplicateSelected = useCallback(() => {
+    if (selection.selectedObjectId === null) return;
+    const copy = scene.duplicateObject(selection.selectedObjectId);
+    if (!copy) return;
+    clearModelingUiState();
+    history.execute(new AddObjectCommand(scene, copy));
+    syncFromScene(copy.id);
+    showToast(`Продублировано: ${copy.name}`);
+  }, [selection.selectedObjectId, scene, clearModelingUiState, history, syncFromScene, showToast]);
+
+  const handleShowAllObjects = useCallback(() => {
+    const hidden = scene.getAllObjects().filter((o) => !o.visible);
+    if (hidden.length === 0) return;
+    for (const obj of hidden) {
+      history.execute(new ToggleVisibilityCommand(scene, obj.id, true));
+    }
+    syncFromScene(selection.selectedObjectId, true);
+    showToast(`Показано объектов: ${hidden.length}`);
+  }, [scene, history, syncFromScene, selection.selectedObjectId, showToast]);
+
+  const handleResetSettings = useCallback(() => {
+    setTransformSpace('auto');
+    setGizmoSizeScale(1.0);
+    setCameraSensitivity(1.0);
+    setAutosaveEnabled(true);
+    setShowGrid(true);
+    setShowAxes(true);
+    setSnapSettings(DEFAULT_SNAP_SETTINGS);
+    showToast('Настройки сброшены');
+  }, [showToast]);
+
+  const handleCheckUpdate = useCallback(async () => {
+    setUpdateStatus({ state: 'checking' });
+    const result = await checkForAppUpdate(APP_VERSION, UPDATE_CHECK_URL);
+    setUpdateStatus(result);
   }, []);
 
   const handleCycleTransformSpace = useCallback(() => {
@@ -1099,6 +1481,19 @@ export default function App() {
   const showModelingBar =
     selectedObj !== undefined && !selectedObj.isGroup && selection.mode !== 'object';
 
+  const sceneInfo: SceneInfoSummary = {
+    projectName,
+    isDirty,
+    lastSavedAt,
+    objectCount: objects.filter((o) => !o.isGroup).length,
+    groupCount: objects.filter((o) => o.isGroup).length,
+    vertexCount: objects.reduce((sum, o) => sum + o.vertexCount, 0),
+    edgeCount: objects.reduce((sum, o) => sum + o.edgeCount, 0),
+    faceCount: objects.reduce((sum, o) => sum + o.faceCount, 0),
+    triangleCount: objects.reduce((sum, o) => sum + o.triangleCount, 0),
+    hiddenCount: objects.filter((o) => !o.visible).length,
+  };
+
   return (
     <main
       className="relative h-screen w-screen overflow-hidden bg-[#141518]"
@@ -1157,7 +1552,7 @@ export default function App() {
         avoidOutliner={outlinerOpen}
         showAxes={showAxes}
         showDebug={showDebug}
-        showSettings={showSettings}
+        menuOpen={menuOpen}
         viewsOpen={viewsOpen}
         sectionActive={sectionPlane.enabled}
         cameraLocked={cameraLockedToObject}
@@ -1172,7 +1567,7 @@ export default function App() {
         onGridStepChange={handleGridStepChange}
         onToggleAxes={() => setShowAxes((v) => !v)}
         onToggleDebug={() => setShowDebug((v) => !v)}
-        onToggleSettings={handleToggleSettings}
+        onToggleMenu={handleToggleMenu}
         onToggleViews={handleToggleViews}
         onUndo={handleUndo}
         onRedo={handleRedo}
@@ -1305,21 +1700,85 @@ export default function App() {
         />
       )}
 
-      {showSettings && (
-        <SettingsPanel
-          transformSpace={transformSpace}
-          gizmoMode={gizmoMode}
-          gizmoSizeScale={gizmoSizeScale}
-          cameraSensitivity={cameraSensitivity}
-          avoidOutliner={outlinerOpen}
-          onTransformSpaceChange={setTransformSpace}
-          onGizmoSizeScaleChange={setGizmoSizeScale}
-          onCameraSensitivityChange={setCameraSensitivity}
-          onClose={() => setShowSettings(false)}
-        />
-      )}
+      {/* Hidden file inputs for Open and Import */}
+      <input
+        ref={openFileInputRef}
+        type="file"
+        accept=".f3d,.json,application/json"
+        aria-hidden="true"
+        tabIndex={-1}
+        className="hidden"
+        onChange={handleOpenFileChange}
+      />
+      <input
+        ref={importFileInputRef}
+        type="file"
+        accept=".obj,.stl,.f3d,.json"
+        aria-hidden="true"
+        tabIndex={-1}
+        className="hidden"
+        onChange={handleImportFileChange}
+      />
+
+      <AppMenuDrawer
+        isOpen={menuOpen}
+        projectName={projectName}
+        isDirty={isDirty}
+        hasSelectedObject={selectedObj !== undefined}
+        selectedObjectName={selectedObj?.name ?? null}
+        sceneInfo={sceneInfo}
+        recentProjects={recentProjects}
+        hasAutosaveDraft={autosaveDraft !== null}
+        autosaveSavedAt={autosaveDraft?.savedAt ?? null}
+        updateStatus={updateStatus}
+        settingsProps={{
+          transformSpace,
+          gizmoMode,
+          gizmoSizeScale,
+          cameraSensitivity,
+          autosaveEnabled,
+          onTransformSpaceChange: setTransformSpace,
+          onGizmoSizeScaleChange: setGizmoSizeScale,
+          onCameraSensitivityChange: setCameraSensitivity,
+          onToggleAutosave: () => setAutosaveEnabled((v) => !v),
+          onResetSettings: handleResetSettings,
+        }}
+        onClose={() => setMenuOpen(false)}
+        onCreateNewConfirmed={handleCreateNewProject}
+        onOpenProjectFile={handleOpenProjectFile}
+        onSaveProject={handleSaveProject}
+        onSaveProjectAs={handleSaveProjectAs}
+        onOpenRecentProject={handleOpenRecentProject}
+        onRestoreAutosave={handleRestoreAutosave}
+        onImportFile={handleImportFile}
+        onExportFormat={handleExportFormat}
+        onDuplicateSelected={handleDuplicateSelected}
+        onDeleteSelected={() => {
+          if (selection.selectedObjectId !== null) {
+            handleDeleteObject(selection.selectedObjectId);
+          }
+        }}
+        onFocusSelected={handleFocusObjectCenter}
+        onShowAllObjects={handleShowAllObjects}
+        onResetCamera={handleResetCamera}
+        onCheckUpdate={handleCheckUpdate}
+      />
 
       {showDebug && <DebugOverlay stats={stats} />}
+
+      {toast && (
+        <div
+          role="status"
+          data-testid="app-toast"
+          className={`pointer-events-none fixed left-1/2 top-[62px] z-50 -translate-x-1/2 rounded-xl border px-3.5 py-2 text-xs font-medium shadow-2xl sm:top-[70px] ${
+            toast.tone === 'error'
+              ? 'border-[#ef4444]/50 bg-[#2a1618]/95 text-[#fecaca]'
+              : 'border-white/15 bg-[#1b1d22]/95 text-[#edf0f5]'
+          }`}
+        >
+          {toast.text}
+        </div>
+      )}
 
       {/* Active view plain-text informational indicator */}
       <div

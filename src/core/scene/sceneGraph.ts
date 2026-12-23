@@ -2,7 +2,7 @@ import { globalObjectIdGenerator, type EntityId } from '../id';
 import type { Skeleton } from '../animation/skeleton';
 import type { SkinBinding } from '../animation/skinning';
 import type { AnimationClip } from '../animation/timeline';
-import type { HalfEdgeMesh } from '../mesh/halfEdge';
+import { HalfEdgeMesh } from '../mesh/halfEdge';
 import {
   PRIMITIVE_CATALOG,
   clonePrimitiveParams,
@@ -12,6 +12,7 @@ import {
   type PrimitiveType,
 } from '../mesh/primitives';
 import {
+  cloneMaterial,
   createDefaultMaterial,
   type TexturePreset,
 } from './material';
@@ -181,6 +182,65 @@ export class SceneGraph {
     this.registerSubtree(obj);
     obj.updateWorldMatrices(true);
     this.version++;
+  }
+
+  public clear(): void {
+    this.root.children.length = 0;
+    this.objectsById.clear();
+    this.primitiveCounters.clear();
+    this.groupCounter = 0;
+    this.skeletons.clear();
+    this.skinBindings.clear();
+    this.animationClips.clear();
+    this.version++;
+  }
+
+  public duplicateObject(sourceId: EntityId): SceneObject | null {
+    const source = this.objectsById.get(sourceId);
+    if (!source) return null;
+
+    const cloneNode = (node: SceneObject, isRoot: boolean): SceneObject => {
+      const id = globalObjectIdGenerator.next();
+      let clonedMesh: HalfEdgeMesh | null = null;
+      if (node.mesh) {
+        clonedMesh = new HalfEdgeMesh();
+        clonedMesh.restoreSnapshot(node.mesh.captureSnapshot());
+      }
+      const mat = cloneMaterial(node.material);
+      const clonedMat = { ...mat, id };
+      const clonedName = isRoot ? `${node.name} (копия)` : node.name;
+      const copy = new SceneObject(
+        id,
+        clonedName,
+        clonedMesh,
+        node.primitiveType,
+        clonedMat,
+        clonePrimitiveParams(node.primitiveParams),
+      );
+      copy.geometryModified = node.geometryModified;
+      copy.visible = node.visible;
+      copy.transform.setPosition(
+        node.transform.position.x + (isRoot ? 1.2 : 0),
+        node.transform.position.y,
+        node.transform.position.z + (isRoot ? 0.6 : 0),
+      );
+      copy.transform.setRotation(
+        node.transform.rotation.x,
+        node.transform.rotation.y,
+        node.transform.rotation.z,
+      );
+      copy.transform.setScale(
+        node.transform.scale.x,
+        node.transform.scale.y,
+        node.transform.scale.z,
+      );
+      for (const child of node.children) {
+        copy.addChild(cloneNode(child, false));
+      }
+      return copy;
+    };
+
+    return cloneNode(source, true);
   }
 
   public removeObject(objectId: EntityId): SceneObject | null {
